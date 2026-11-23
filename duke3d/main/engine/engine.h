@@ -153,7 +153,7 @@ int clipinsidebox(int32_t x, int32_t y, int16_t wallnum, int32_t walldist);
     extern int32_t numtilefiles, artfil , artfilnum, artfilplc;
     extern int32_t pow2long[32];
     extern int32_t artsize , cachesize ;
-    extern EXT_RAM_ATTR int32_t tilefileoffs[MAXTILES];
+    extern int32_t *tilefileoffs; /* [MAXTILES] (Viper: allocated, game/duke_tables.c) */
     extern int32_t totalclocklock;
 
 #ifdef __cplusplus

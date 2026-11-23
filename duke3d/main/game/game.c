@@ -1113,7 +1113,7 @@ typedef struct {
     int32_t leng;
     uint8_t  *lock; } 
 cactype;
-extern cactype cac[];
+extern cactype *cac; /* Viper: allocated (game/duke_tables.c) */
 
 void caches(void)
 {
@@ -8104,11 +8104,13 @@ void findGRPToUse(char * groupfilefullpath){
         {
             printf("dukeGRP_Match\n");
             sprintf(groupfilefullpath,"%s%s",directoryToScan, dirEntry->d_name);
+            closedir(dir); /* Viper: was left open */
             SDL_UnlockDisplay();
             return;
         }
         
     }
+    closedir(dir); /* Viper: was left open */
     SDL_UnlockDisplay();
 }
 

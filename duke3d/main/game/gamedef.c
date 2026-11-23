@@ -1544,7 +1544,7 @@ void loadefs(char  *filenam, char  *mptr, int readfromGRP)
     int32_t fs,fp;
 	uint8_t  kbdKey;
 
-	memset(script, 0, sizeof(script));
+	memset(script, 0, MAXSCRIPTSIZE * sizeof(int32_t)); /* Viper: script is a pointer now */
 
 	// FIX_00071: do not ask for internal default con if 
 	// external con or internal con is buggy

@@ -29,6 +29,10 @@ set(engine_options
 if(CMAKE_C_COMPILER MATCHES "xtensa")
     list(APPEND engine_options -U__INT32_TYPE__ -D__INT32_TYPE__=int)
 endif()
-file(GLOB engine_srcs ${CMAKE_CURRENT_SOURCE_DIR}/engine/*.c
-     ${CMAKE_CURRENT_SOURCE_DIR}/game/*.c ${CMAKE_CURRENT_SOURCE_DIR}/audiolib/*.c)
+file(GLOB engine_srcs ${CMAKE_CURRENT_SOURCE_DIR}/engine/*.c)
 set_source_files_properties(${engine_srcs} PROPERTIES COMPILE_OPTIONS "${engine_options}")
+# The game's logic and the sound mixer run 30 times a second, not for every
+# pixel: built for size (-Os, after -O2 above, so it wins), they leave the
+# PSRAM the app's image takes room for the system (DESIGN.md, "Memory budget")
+file(GLOB game_srcs ${CMAKE_CURRENT_SOURCE_DIR}/game/*.c ${CMAKE_CURRENT_SOURCE_DIR}/audiolib/*.c)
+set_source_files_properties(${game_srcs} PROPERTIES COMPILE_OPTIONS "${engine_options};-Os")

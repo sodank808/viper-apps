@@ -349,8 +349,10 @@ typedef struct
 
 /* !!! FIXME: "sync" is defined in unistd.h ... :(  --ryan. */
 #define sync duke_sync
-extern EXT_RAM_ATTR input inputfifo[MOVEFIFOSIZ][MAXPLAYERS], sync[MAXPLAYERS];
-extern EXT_RAM_ATTR input recsync[RECSYNCBUFSIZ];
+/* Viper: inputfifo, recsync, script, actorscrptr and hittype are allocated
+   from the scratch arena at startup (game/duke_tables.c), not static */
+extern input (*inputfifo)[MAXPLAYERS], sync[MAXPLAYERS]; /* [MOVEFIFOSIZ][MAXPLAYERS] */
+extern input *recsync; /* [RECSYNCBUFSIZ] */
 
 extern int32_t movefifosendplc;
 
@@ -373,7 +375,7 @@ extern char  *mymembuf; /* Viper: declared here, defined in global.c */
 extern uint8_t  typebuflen;
 extern char typebuf[41];
 extern EXT_RAM_ATTR uint8_t  MusicPtr[1];
-extern EXT_RAM_ATTR int32_t msx[2048],msy[2048];
+extern int32_t *msx, *msy; /* [2048] each (Viper: allocated) */
 extern short cyclers[MAXCYCLERS][6],numcyclers;
 extern char  myname[2048];
 
@@ -522,7 +524,7 @@ extern int32_t impact_damage,respawnactortime,respawnitemtime;
 
 extern EXT_RAM_ATTR short spriteq[1024];
 extern short spriteqloc,spriteqamount;
-extern EXT_RAM_ATTR struct player_struct ps[MAXPLAYERS];
+extern struct player_struct *ps; /* [MAXPLAYERS] (Viper: allocated) */
 extern struct player_orig po[MAXPLAYERS];
 extern struct user_defs ud;
 
@@ -535,7 +537,7 @@ extern short int global_random;
 extern int32_t scaredfallz;
 extern char  buf[80]; //My own generic input buffer
 
-extern EXT_RAM_ATTR char  fta_quotes[NUMOFFIRSTTIMEACTIVE][64];
+extern char  (*fta_quotes)[64]; /* [NUMOFFIRSTTIMEACTIVE][64] (Viper: allocated) */
 extern uint8_t  scantoasc[128],ready2send;
 extern uint8_t  scantoascwithshift[128];
 
@@ -543,12 +545,12 @@ extern fx_device device;
 extern EXT_RAM_ATTR SAMPLE Sound[ NUM_SOUNDS ];
 extern int32 VoiceToggle,AmbienceToggle, OpponentSoundToggle;
 extern int32 mouseSensitivity_X, mouseSensitivity_Y;
-extern EXT_RAM_ATTR SOUNDOWNER SoundOwner[NUM_SOUNDS][4];
+extern SOUNDOWNER (*SoundOwner)[4]; /* [NUM_SOUNDS][4] (Viper: allocated) */
 
 extern uint8_t  playerreadyflag[MAXPLAYERS],playerquitflag[MAXPLAYERS];
 extern EXT_RAM_ATTR char  sounds[NUM_SOUNDS][14];
 
-extern int32_t EXT_RAM_ATTR script[MAXSCRIPTSIZE];
+extern int32_t *script; /* [MAXSCRIPTSIZE] (Viper: allocated) */
 
 /* Viper: a place in the compiled CON script, as the script's own words and
  * the actors' T2/T5/T6 keep it. The game stored the address itself, in 32
@@ -564,11 +566,11 @@ extern int32_t EXT_RAM_ATTR script[MAXSCRIPTSIZE];
    subtraction, the compiler folds script - SCRIPT_BIAS into an address
    outside the app, which an ELF app can't have relocated) */
 #define SCRIPT_PTR(o) ((int32_t *)((intptr_t)script + ((o) ^ SCRIPT_BIAS)))
-#define SCRIPT_IS_REF(o) ((o) >= SCRIPT_BIAS && (o) < SCRIPT_BIAS + (int32_t)sizeof(script))
+#define SCRIPT_IS_REF(o) ((o) >= SCRIPT_BIAS && (o) < SCRIPT_BIAS + (int32_t)(MAXSCRIPTSIZE * sizeof(int32_t)))
 extern int32_t *scriptptr,*insptr,*labelcode,labelcnt;
 extern char  *label,*textptr,error,warning;
 extern uint8_t killit_flag;
-extern EXT_RAM_ATTR int32_t *actorscrptr[MAXTILES];
+extern int32_t **actorscrptr; /* [MAXTILES] (Viper: allocated) */
 extern int32_t *parsing_actor;
 extern EXT_RAM_ATTR uint8_t  actortype[MAXTILES];
 extern uint8_t  *music_pointer;
@@ -594,10 +596,10 @@ struct weaponhit
     int32_t temp_data[6];
 };
 
-extern EXT_RAM_ATTR struct weaponhit hittype[MAXSPRITES];
+extern struct weaponhit *hittype; /* [MAXSPRITES] (Viper: allocated) */
 
 extern input loc;
-extern EXT_RAM_ATTR input recsync[RECSYNCBUFSIZ];
+/* (recsync: above) */
 extern int32_t avgfvel, avgsvel, avgavel, avghorz, avgbits;
 
 extern short numplayers, myconnectindex;
@@ -698,8 +700,8 @@ extern uint8_t  stereo,eightytwofifty,playerswhenstarted,everyothertime;
 extern int32_t myminlag[MAXPLAYERS], mymaxlag, otherminlag, bufferjitter;
 
 extern int32_t numinterpolations, startofdynamicinterpolations;
-extern EXT_RAM_ATTR int32_t oldipos[MAXINTERPOLATIONS];
-extern EXT_RAM_ATTR int32_t bakipos[MAXINTERPOLATIONS];
+extern int32_t *oldipos; /* [MAXINTERPOLATIONS] (Viper: allocated) */
+extern int32_t *bakipos; /* [MAXINTERPOLATIONS] (Viper: allocated) */
 extern EXT_RAM_ATTR int32_t *curipos[MAXINTERPOLATIONS];
 
 extern short numclouds,clouds[128],cloudx[128],cloudy[128];

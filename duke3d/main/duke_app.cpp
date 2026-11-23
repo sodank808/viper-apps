@@ -276,6 +276,12 @@ void yield_frame() {
 
 void *engine_main(void *) {
     if (setjmp(g->engine_exit) == 0) {
+        // The engine's memory: the scratch arena, and its big tables in it
+        if (!duke_memory_init()) {
+            duke_quit(1, "Not enough memory");
+        }
+        duke_tables_alloc();
+
         // The game looks for duke3d*.grp in its -game_dir. No sound or music
         // yet (/ns, /nm): the sound driver is a stub until DESIGN.md's phase 4
         char arg0[] = "duke3d";

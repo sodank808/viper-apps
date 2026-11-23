@@ -63,7 +63,8 @@ EXT_RAM_ATTR static short *dotp1[MAXYDIM], *dotp2[MAXYDIM];
 EXT_RAM_ATTR static char tempbuf[MAXWALLS];
 
 int32_t ebpbak, espbak;
-EXT_RAM_ATTR intptr_t slopalookup[16384]; /* Viper: 64-bit: palette pointers (was int32_t) */
+#define SLOPALOOKUP_SIZE 16384
+intptr_t *slopalookup; /* [SLOPALOOKUP_SIZE]: palette pointers (Viper: intptr_t for 64-bit, was int32_t; allocated, game/duke_tables.c) */
 
 /*
  * !!! used to be static. If we ever put the original setgamemode() back, this
@@ -74,7 +75,7 @@ int32_t  mapversion;
 
 EXT_RAM_ATTR uint8_t  picsiz[MAXTILES], tilefilenum[MAXTILES];
 int32_t lastageclock;
-EXT_RAM_ATTR int32_t tilefileoffs[MAXTILES];
+int32_t *tilefileoffs; /* [MAXTILES] (Viper: allocated, game/duke_tables.c) */
 
 int32_t artsize = 0, cachesize = 0;
 
@@ -121,7 +122,7 @@ typedef struct pvWall_s{
 } pvWall_t;
 
 // Potentially Visible walls are stored in this stack.
-EXT_RAM_ATTR pvWall_t pvWalls[MAXWALLSB];
+pvWall_t *pvWalls; /* [MAXWALLSB] (Viper: allocated, game/duke_tables.c) */
 
 
 
@@ -148,10 +149,10 @@ EXT_RAM_ATTR static short bunchfirst[MAXWALLSB], bunchlast[MAXWALLSB];
 
 
 
-EXT_RAM_ATTR static short smost[MAXYSAVES], smostcnt;
+static short *smost, smostcnt; /* smost: [MAXYSAVES] (Viper: allocated, game/duke_tables.c) */
 EXT_RAM_ATTR static short smoststart[MAXWALLSB];
 EXT_RAM_ATTR static uint8_t  smostwalltype[MAXWALLSB];
-EXT_RAM_ATTR static int32_t smostwall[MAXWALLSB];
+static int32_t *smostwall; /* [MAXWALLSB] (Viper: allocated, game/duke_tables.c) */
 static int32_t smostwallcnt = -1L;
 
 EXT_RAM_ATTR static short maskwall[MAXWALLSB], maskwallcnt;
@@ -252,7 +253,7 @@ typedef struct
     uint8_t  dapalnum, dastat, pagesleft;
     int32_t cx1, cy1, cx2, cy2;
 } permfifotype;
-EXT_RAM_ATTR static permfifotype permfifo[MAXPERMS];
+static permfifotype *permfifo; /* [MAXPERMS] (Viper: allocated, game/duke_tables.c) */
 static int32_t permhead = 0, permtail = 0;
 
 //FCS: Num walls to potentially render.
@@ -3207,9 +3208,10 @@ int loadboard(char  *filename, int32_t *daposx, int32_t *daposy,
     // Not reseting the array will leave dumps fooling
     // the function saveplayer(), eg at if(actorscrptr[PN] == 0)
     // where PN is sprite[i].picnum was beyong actorscrptr[] size)
-    memset(sprite, 0, sizeof(sprite));
-    memset(sector, 0, sizeof(sector));
-    memset(wall, 0, sizeof(wall));
+    /* Viper: the tables are pointers now, so sizes by their counts */
+    memset(sprite, 0, MAXSPRITES * sizeof(spritetype));
+    memset(sector, 0, MAXSECTORS * sizeof(sectortype));
+    memset(wall, 0, MAXWALLS * sizeof(walltype));
 
     if ((fil = kopen4load(filename, 0)) == -1)
     {
@@ -9369,4 +9371,35 @@ void setfirstwall(short sectnum, short newfirstwall)
 
 /* end of engine.c ... */
 
+/* Viper: the engine's big tables, allocated from the scratch arena (zeroed,
+   as static tables were) rather than static, so the app's own image fits in
+   the PSRAM a device has free (DESIGN.md, "Memory budget"). game/
+   duke_tables.c calls this before anything uses them. */
+static void *table(size_t count, size_t size, const char *name)
+{
+    void *p = calloc(count, size);
+    if (p == NULL)
+        Error(EXIT_FAILURE, "Out of memory for %s (%u KB)\n", name,
+              (unsigned)((count * size) >> 10));
+    return p;
+}
 
+void duke_engine_tables_alloc(void)
+{
+    extern void duke_cache_tables_alloc(void);
+    sector = (sectortype *)table(MAXSECTORS, sizeof(sectortype), "sector[]");
+    wall = (walltype *)table(MAXWALLS, sizeof(walltype), "wall[]");
+    sprite = (spritetype *)table(MAXSPRITES, sizeof(spritetype), "sprite[]");
+    tsprite = (spritetype *)table(MAXSPRITESONSCREEN, sizeof(spritetype), "tsprite[]");
+    pvWalls = (pvWall_t *)table(MAXWALLSB, sizeof(pvWall_t), "pvWalls[]");
+    slopalookup = (intptr_t *)table(SLOPALOOKUP_SIZE, sizeof(intptr_t), "slopalookup[]");
+    tilefileoffs = (int32_t *)table(MAXTILES, sizeof(int32_t), "tilefileoffs[]");
+    prevspritesect = (short *)table(MAXSPRITES, sizeof(short), "prevspritesect[]");
+    prevspritestat = (short *)table(MAXSPRITES, sizeof(short), "prevspritestat[]");
+    nextspritesect = (short *)table(MAXSPRITES, sizeof(short), "nextspritesect[]");
+    nextspritestat = (short *)table(MAXSPRITES, sizeof(short), "nextspritestat[]");
+    smost = (short *)table(MAXYSAVES, sizeof(short), "smost[]");
+    smostwall = (int32_t *)table(MAXWALLSB, sizeof(int32_t), "smostwall[]");
+    permfifo = (permfifotype *)table(MAXPERMS, sizeof(permfifotype), "permfifo[]");
+    duke_cache_tables_alloc();
+}

@@ -341,12 +341,12 @@ int loadplayer(int8_t spot)
          kdfread(&nextspritestat[0],2,MAXSPRITES,fil);
          kdfread(&numcyclers,sizeof(numcyclers),1,fil);
          kdfread(&cyclers[0][0],12,MAXCYCLERS,fil);
-     kdfread(ps,sizeof(ps),1,fil);
+     kdfread(ps,MAXPLAYERS*sizeof(struct player_struct),1,fil); /* Viper: ps is a pointer now */
      kdfread(po,sizeof(po),1,fil);
          kdfread(&numanimwalls,sizeof(numanimwalls),1,fil);
          kdfread(&animwall,sizeof(animwall),1,fil);
-         kdfread(&msx[0],sizeof(int32_t),sizeof(msx)/sizeof(int32_t),fil);
-         kdfread(&msy[0],sizeof(int32_t),sizeof(msy)/sizeof(int32_t),fil);
+         kdfread(&msx[0],sizeof(int32_t),2048,fil); /* Viper: msx, msy are pointers now */
+         kdfread(&msy[0],sizeof(int32_t),2048,fil);
      kdfread((short *)&spriteqloc,sizeof(short),1,fil);
      kdfread((short *)&spriteqamount,sizeof(short),1,fil);
      kdfread((short *)&spriteq[0],sizeof(short),spriteqamount,fil);
@@ -632,12 +632,12 @@ int saveplayer(int8_t spot)
          dfwrite(&nextspritestat[0],2,MAXSPRITES,fil);
          dfwrite(&numcyclers,sizeof(numcyclers),1,fil);
          dfwrite(&cyclers[0][0],12,MAXCYCLERS,fil);
-     dfwrite(ps,sizeof(ps),1,fil);
+     dfwrite(ps,MAXPLAYERS*sizeof(struct player_struct),1,fil); /* Viper: ps is a pointer now */
      dfwrite(po,sizeof(po),1,fil);
          dfwrite(&numanimwalls,sizeof(numanimwalls),1,fil);
          dfwrite(&animwall,sizeof(animwall),1,fil);
-         dfwrite(&msx[0],sizeof(int32_t),sizeof(msx)/sizeof(int32_t),fil);
-         dfwrite(&msy[0],sizeof(int32_t),sizeof(msy)/sizeof(int32_t),fil);
+         dfwrite(&msx[0],sizeof(int32_t),2048,fil); /* Viper: msx, msy are pointers now */
+         dfwrite(&msy[0],sizeof(int32_t),2048,fil);
      dfwrite(&spriteqloc,sizeof(short),1,fil);
      dfwrite(&spriteqamount,sizeof(short),1,fil);
      dfwrite(&spriteq[0],sizeof(short),spriteqamount,fil);

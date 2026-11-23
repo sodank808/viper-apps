@@ -7,7 +7,8 @@
 
 int duke_game_mode(void)
 {
-    return ps[myconnectindex].gm;
+    /* (ps[] is allocated when the engine starts, game/duke_tables.c) */
+    return ps ? ps[myconnectindex].gm : 0;
 }
 
 int duke_game_recstat(void)

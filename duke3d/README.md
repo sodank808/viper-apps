@@ -1,6 +1,6 @@
 # Duke Nukem 3D
 
-Status: work in progress. In the simulator it runs from its title screens to the menu and into E1L1, without sound, with only the menu keys mapped. It hasn't run on a device: as built it's too big to load there (DESIGN.md's phase 2). Current as of 2026-11-22.
+Status: work in progress. It runs on a device (a Viper Proto1) and in the simulator, from its title screens to the menu and into E1L1, without sound and with only the menu keys mapped. Current as of 2026-11-22.
 
 Duke Nukem 3D as an ELF app: the Build engine and the game from [Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D), by way of [jkirsons' ESP32 port](https://github.com/jkirsons/Duke3D), with Viper's platform in place of SDL. It's meant to play the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5).
 
@@ -21,17 +21,20 @@ Duke Nukem 3D as an ELF app: the Build engine and the game from [Chocolate Duke3
 - `main/game/`: the game (Chocolate Duke3D's, with jkirsons' changes). `duke_hooks.c` is Viper's: what the app reads of the game's state.
 - `main/audiolib/`: the Apogee Sound System's mixer (multivoc), for sound effects. `dsl.c`, its output driver, is a stub; the app starts the game with sound and music off (`/ns /nm`) until DESIGN.md's phase 4.
 - `main/duke_app.cpp`: the app (`viper_app_t`), the engine's thread and the turn between it and `loop()`, video, input and the simulator's restarts.
-- `main/duke_libc.c`: POSIX files over `FILE *`, the engine's memory, `rand()`, the clock, `atof()`, and `exit()`, which returns to the app.
+- `main/duke_libc.c`: POSIX files over `FILE *`, `rand()`, the clock, `atof()`, and `exit()`, which returns to the app.
+- `main/duke_memory.cpp`: the engine's memory, an arena over the firmware's scratch loan with the heap behind it (below).
+- `main/game/duke_tables.c` (and `duke_engine_tables_alloc()` in `engine.c`): the big tables, allocated from the arena.
 
 ## Building
 
-The vendored C is built as its 2018 ESP-IDF 3 build had it (`main/CMakeLists.txt`): GCC 14's errors for mixing pointers and integers are warnings again, and `int32_t` is `int` rather than ESP-IDF 5's `long`, since the code declares the same functions with both. These flags apply to the engine's files only; the app's own code builds as usual.
+The vendored C is built as its 2018 ESP-IDF 3 build had it (`main/CMakeLists.txt`): GCC 14's errors for mixing pointers and integers are warnings again, and `int32_t` is `int` rather than ESP-IDF 5's `long`, since the code declares the same functions with both. These flags apply to the engine's files only; the app's own code builds as usual. The renderer (`engine/`) is built with `-O2`; the game's logic and the sound mixer, which run 30 times a second, with `-Os`, for room.
 
 ## How it runs
 
 - **The engine's thread.** Duke's code waits where it pleases (a fade, a menu waiting for a key, the next tic), as DOS programs did. So it runs on a thread of its own and hands the turn to `loop()` wherever it would wait: when it shows a frame (`_nextpage()`), when it idles for a key (`_idle()`), and when it spins on the clock. The clock (`totalclock`, from `duke_ticks_ms()`) is the frames' time, which moves only between turns, so a loop like `while (totalclock < t) getpackets();` would spin forever. Instead, when the engine reads the clock more than `kClockReadsPerWait` times in one turn without showing a frame, it's waiting, and it gets the next frame's time. Counting reads rather than measuring time keeps the simulator's tests on simulated time.
 - **Video.** The engine draws a 320x200 8-bit screen (320x240 is offered too); `loop()` copies it to an indexed frame with the game's palette, which the display stretches to the screen.
-- **Memory and files.** Every block the engine allocates and every file it opens is listed (`duke_libc.c`), so closing the app frees and closes them all, wherever the engine was.
+- **Memory.** The engine's big tables (`wall`, `sprite`, `hittype`, `script`, ...: 1.35 MB) are pointers, allocated at startup from an arena over the 2 MB the firmware lends (`viper_memory_scratch()`), and so is everything the engine `malloc()`s, the tile cache included, which takes what the arena has left (375 KB on a device). The heap is behind the arena while 256 KB of PSRAM stays free. So the app's own image is 770 KB (518 KB of code), and closing it frees everything, wherever the engine was. DESIGN.md's "Memory budget" has the numbers and how they came down.
+- **Files.** Every file the engine opens is listed (`duke_libc.c`), so closing the app closes them.
 - **Leaving.** `Error()` and `exit()` go back to the top of the engine's thread with `longjmp()`. An error's message is shown until a button is pressed.
 
 ## 64-bit (the simulator)
@@ -67,6 +70,8 @@ VIPER_SIM_DUKE3D_GRP=/path/to/DUKE3D.GRP ./build-sim/tests/viper_sim_app_boot_te
 
 "Duke Nukem" is a registered trademark of Gearbox Software; "Duke Nukem 3D" is copyright 3D Realms.
 
-## Untested
+## On a device
 
-Everything on a device: it hasn't run on one, and as built its static tables (1.8 MB) don't fit the PSRAM a device has free. Sound, music, the full button mapping, saves and the frame rate are later phases (DESIGN.md).
+On a Viper Proto1 (firmware 30c765d9) it loads in 830 ms, opens the main menu, starts E1L1 in about 7 seconds and walks, while the OS's loop runs 24 to 25 frames a second; 1.4 MB of PSRAM stays free. Closing it frees everything but one 58-byte allocation the loader reports and frees: the engine thread's bookkeeping, as far as can be told (the firmware doesn't export `pthread_attr_destroy()`).
+
+Not yet: sound and music, the full button mapping, saves in the data folder (the config is written to the working directory), and the engine's own frame rate (DESIGN.md's phases 3 to 6).

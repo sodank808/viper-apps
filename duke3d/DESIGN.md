@@ -1,6 +1,6 @@
 # Duke Nukem 3D: the port's plan
 
-Status: in progress. Phases 0 (the import) and 1 (the simulator) are done: the game runs in the simulator from its title screens into E1L1. It hasn't run on a device; as built it's too big to load there (phase 2). Current as of 2026-11-22.
+Status: in progress. Phases 0 to 2 are done: the game runs on a device (a Viper Proto1) and in the simulator, from its title screens into E1L1, without sound and with only the menu keys mapped. Current as of 2026-11-22.
 
 This plan ports Duke Nukem 3D to Viper as an ELF app on the SD card, the way Doom ([`../doom/`](../doom/)) and Wolfenstein 3D ([`../wolf3d/`](../wolf3d/)) are. It plays the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5). It doesn't attempt EDuke32's features (Polymost, mods, CON extensions).
 
@@ -18,39 +18,27 @@ What's in `main/` and how it differs from upstream is in [README.md](README.md#l
 
 ## Memory budget
 
-Memory is the main risk. A device with 8 MB of PSRAM has about 1.2 MB free at the home screen, plus the 2 MB the scratch loan lends (the emulators' ROM buffer, which nothing else uses while an ELF app runs): about 3.2 MB in all.
+Done in phase 2; measured on a Viper Proto1 (firmware 30c765d9, 8 MB of PSRAM), which has about 2.3 MB of PSRAM free at the home screen (the plan's earlier figure, 1.2 MB, was older firmware's), plus the 2 MB the scratch loan lends.
 
-Phase 0 measured the app as built (`xtensa-esp32s3-elf-size`):
+As phase 0 built it, the app's static tables alone were 1.8 MB (2.4 MB with the code): the loader allocates them before the app runs, so they can't live in the loan. Now:
 
-| | |
-| --- | --- |
-| Code (`.text`) | 562 KB |
-| Read-only data and data | 32 KB |
-| **Static tables (`.bss`)** | **1,805 KB** |
-| What the loader must allocate | about 2.4 MB |
-
-So the app as it stands doesn't load: its static tables alone are more than the PSRAM free at the home screen, and the loader allocates them before the app runs, so the scratch loan can't hold them. The plan's earlier estimate (about 1 MB of tables) was low. The largest:
-
-| Table | KB | What it is |
+| | Phase 0 | Phase 2 |
 | --- | --- | --- |
-| `hittype` | 288 | per-sprite game state, `MAXSPRITES` (4096) of them |
-| `wall` | 256 | `MAXWALLS` (8192) |
-| `sprite` | 176 | `MAXSPRITES` |
-| `cac` | 108 | the cache's object list, `MAXCACHEOBJECTS` (9216) |
-| `smost` | 100 | sized for `MAXXDIM` x `MAXYDIM` (1600x1200) |
-| `script` | 80 | the compiled CON code |
-| `pvWalls` | 72 | the potentially visible walls |
-| `slopalookup` | 64 | the slopes' shade lookups (`MAXXDIM`) |
-| `tsprite`, `sector`, `inputfifo` | 44, 40, 40 | |
+| Code (`.text`), as the loader reports it | 562 KB | 518 KB |
+| Static tables (`.bss`) and data | 1,812 KB | 249 KB |
+| PSRAM free while E1L1 plays | | 1.4 MB |
+| Tile cache | | 375 KB |
+| Engine memory at its peak (arena and heap) | | 3.07 MB |
 
-Phase 2 fixes it, in this order, measuring after each:
+What got it there, in order:
 
-1. **`MAXXDIM` x `MAXYDIM` to 320x240** (from 1600x1200): `smost`, `slopalookup`, `lwall`, `swall` and the other per-column and per-row tables shrink about five times.
-2. **One player.** The network and multiplayer tables (`inputfifo`, `recsync`, `permfifo`, the `bak*` packet tables, `ps[]`) are sized for `MAXPLAYERS` (16) and the network. Viper plays alone (link play would be a project of its own), so `MAXPLAYERS` goes to 1 or 2 if the game code allows, or the tables shrink.
-3. **The big tables become pointers** (`wall`, `sprite`, `hittype`, `sector`, `cac`, `script`, ...), allocated at startup from the scratch loan, as Doom's `doom_statics.cpp` does for PrBoom. The code indexes them the same way.
-4. **Smaller limits** (`MAXWALLS`, `MAXSPRITES`) only if that's not enough: sized from the largest map in the Atomic Edition, with `Error()` saying so when a map goes over.
+1. **`MAXXDIM` x `MAXYDIM` 320x240** (was 1600x1200; the screen modes are 320x200 and 320x240): the per-column and per-row tables (`smost`, `umost`, `lwall`, ...) shrank five times. 146 KB.
+2. **`MAXTILES` 6144** (Build's own; Chocolate raised it to 9216), with an error if an art file goes past it, and **`MAXCACHEOBJECTS` 2048** (was 9216, one per tile): a cache this size holds a few hundred objects at once.
+3. **The big tables come from the arena** (`game/duke_tables.c`, `duke_engine_tables_alloc()` in `engine.c`): `wall`, `sprite`, `hittype`, `sector`, `tsprite`, the sprite lists, `script`, `actorscrptr`, `cac`, `pvWalls`, `slopalookup`, `smost`, `permfifo`, `inputfifo`, `recsync`, `ps`, `SoundOwner`, `fta_quotes`, the interpolation tables and `msx`/`msy`: 1.35 MB. They're pointers now, allocated and zeroed at the top of the engine's thread (the CON compiler borrows `sprite[]` and `sector[]` for its labels, so before that), and the few `sizeof()`s of them (the saves, two `memset()`s, `SCRIPT_IS_REF()`) count elements instead.
+4. **The game's logic and the sound mixer are built with `-Os`** (the renderer, `engine/`, keeps `-O2`): 73 KB of code.
+5. `MAXPLAYERS` stays 16: maps place up to 16 player starts, and the game stops if it can't record one.
 
-After that, the tile cache gets the rest of the scratch loan. A shareware level's art won't all fit, so the cache purges and rereads from the SD card, as Doom's zone does. That's fine while a level loads but stutters mid-level, so log every cache miss.
+**The arena** (`duke_memory.cpp`) is first fit over the scratch loan, as Doom's zone is, with the heap behind it while 256 KB of PSRAM stays free. Every engine allocation goes through it (`duke_prefix.h` routes `malloc()` and friends), so closing the app frees everything. The tile cache takes the arena's largest free block less 192 KB (`duke_memory_cache_size()`): 375 KB on a device. A shareware level's art is 6.6 MB, so the cache rereads tiles from the SD card as the player moves. Phase 5 decides whether to give it more: 1.4 MB of PSRAM is still free while E1L1 plays, and the cache could take part of it from the heap.
 
 **Internal RAM.** Nothing big goes there. The hottest lookup tables (`ylookup`, the `lookups`/`horizlookup` that `slopevlin` uses, the sine table) can go in `.shared_dram`, as Doom's 40 KB do, chosen from a profile.
 
@@ -102,7 +90,7 @@ Each phase is its own commit, made when it's verified.
 
 0. **Import (done).** The code as described, the app's shell, and the engine building for the device: `make APP=duke3d` builds `app.elf` and `check_app_elf.py` passes (API level 1). The SDL driver became `engine/display.c` on `duke_platform.h`, the libc calls the firmware doesn't export went to `duke_libc.c`, and the sound driver is a stub.
 1. **The simulator (done).** 64-bit fixes, the names prefix, relaunching, the tracked allocator, `info.json` and an icon, and `tests/test_duke3d_boot.cpp`: opening without a GRP shows the message; with `VIPER_SIM_DUKE3D_GRP` set, the title screens run to the main menu, New Game starts E1L1, and three launches leave nothing behind. (The shareware's demos are version 0, which the game doesn't play, so there's no demo to watch; README.md.) ASan found three upstream out-of-bounds bugs on the way, fixed. Not done: the `__APPLE__` branches in `global.h` and friends still take their macOS paths in the simulator, harmlessly so far.
-2. **Memory (device).** The steps above, until the app loads on a device with room for the cache. Done when the title, then E1L1, render on a device, with code, table, cache and free PSRAM sizes recorded in the README.
+2. **Memory (device) (done).** The steps in "Memory budget". On a Viper Proto1 the app loads in 830 ms, compiles the CON script, opens the main menu, starts E1L1 (in about 7 seconds) and walks, with the OS's loop at 24 to 25 frames a second while E1L1 plays (the engine's own frame rate is phase 5's to measure), and closes with nothing left open. Two upstream bugs only a device showed, fixed: `FixFilePath()` wrote a `/` over a name's end when `./` doesn't open (so `DEFS.CON` became `DEFS.CON/`), and `findGRPToUse()` left its directory open. The loader still frees one 58-byte allocation when the app closes; the engine allocates nothing outside the arena, so it's the engine thread's bookkeeping (the firmware doesn't export `pthread_attr_destroy()`).
 3. **Input and saves.** The button mapping, menu keys, config and saves in the data folder. (For now the game writes `duke3d.cfg` to the working directory when it quits: the firmware checkout's root, in the simulator's tests.) Done when E1L1 can be finished, saved and loaded in the simulator.
 4. **Sound effects.** multivoc, the ring and the audio tap. Done when sound effects play without crackling in the simulator, then on a device.
 5. **Performance (device).** Profile, place hot tables in `.shared_dram`, check the IRAM experiment, and try 320x240. Done when the frame rate in E1L1's opening area and in the slowest room found in E1 is recorded, and the cache-miss log shows no rereads mid-level after warm-up.

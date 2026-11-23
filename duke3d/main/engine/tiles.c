@@ -12,6 +12,7 @@
 #include "filesystem.h"
 
 #include "duke_attr.h" /* Viper: was esp_attr.h */
+#include "duke_platform.h" /* Viper: duke_memory_cache_size() */
 /* Viper: no esp_heap_caps.h (malloc() is PSRAM in an app) */
 
 char  artfilename[20];
@@ -234,6 +235,10 @@ int loadpics(char  *filename, char * gamedir)
             kread32(fil,&numTiles);
             kread32(fil,&localtilestart);
             kread32(fil,&localtileend);
+            /* Viper: MAXTILES is Build's 6144 again (build.h) */
+            if (localtilestart < 0 || localtileend >= MAXTILES)
+                Error(EXIT_FAILURE, "%s has tiles up to %d; MAXTILES is %d\n",
+                      artfilename, localtileend, MAXTILES);
             
             /*kread(fil,&tilesizx[localtilestart],(localtileend-localtilestart+1)<<1);*/
             for (i = localtilestart; i <= localtileend; i++)
@@ -271,7 +276,12 @@ int loadpics(char  *filename, char * gamedir)
     /* try dpmi_DETERMINEMAXREALALLOC! */
     /* Viper: was heap_caps_print_heap_info() */
 
-    cachesize = max(artsize,1048576);
+    /* Viper: what the scratch arena has free, less room for what comes after
+       (duke_memory.cpp); the engine asked for all of the art, or 1 MB */
+    cachesize = duke_memory_cache_size();
+    if (cachesize <= 0 || cachesize > max(artsize,1048576))
+        cachesize = max(artsize,1048576);
+    printf("Tile cache: %d KB (art %d KB)\n", cachesize >> 10, artsize >> 10);
     while ((pic = (uint8_t  *)kkmalloc(cachesize)) == NULL)
     {
         cachesize -= 65536L;

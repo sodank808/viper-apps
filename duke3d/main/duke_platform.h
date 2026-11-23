@@ -46,12 +46,31 @@ int duke_game_mode(void);
 int duke_game_recstat(void);
 void duke_game_level(int *volume, int *level);
 
-// The engine's memory (duke_libc.c): every block the engine allocated is
-// listed, and so is every file it opened, so that duke_libc_release() frees
-// and closes them all once the engine has stopped, wherever it was
+// The engine's memory (duke_memory.cpp): an arena over the firmware's
+// scratch loan, with the heap behind it. duke_memory_init() sets it up before
+// the engine starts; duke_libc_release() (duke_libc.c) frees every block and
+// closes every file the engine opened, once it has stopped, wherever it was.
+int duke_memory_init(void);
+void duke_memory_shutdown(void);
 void duke_libc_release(void);
+// What the tile cache can take: the arena's largest free block, less some
+// room for what's allocated after it (engine/tiles.c)
+size_t duke_memory_cache_size(void);
 size_t duke_heap_used(void);
 size_t duke_heap_peak(void);
+typedef struct {
+    size_t arena_size; // the arena (0 without one)
+    size_t arena_used;
+    size_t arena_peak;
+    size_t heap_used; // blocks from the heap, when the arena was full
+    size_t heap_peak;
+    int arena_borrowed; // the firmware's scratch loan (else malloc()'s)
+} duke_memory_stats_t;
+void duke_memory_stats(duke_memory_stats_t *stats);
+
+// The big tables (wall[], sprite[], hittype[], ...), from the arena, zeroed
+// (game/duke_tables.c); after duke_memory_init()
+void duke_tables_alloc(void);
 
 #ifdef __cplusplus
 }

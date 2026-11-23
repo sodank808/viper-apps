@@ -56,7 +56,9 @@
  *           without first calling initcache.
  */
 
-#define MAXCACHEOBJECTS 9216
+/* Viper: 2048 (was 9216, one per tile): on a device the cache holds a few
+   hundred objects at once; allocache() says so if it needs more */
+#define MAXCACHEOBJECTS 2048
 
 static int32_t cachesize = 0;
 int32_t cachecount = 0;
@@ -70,7 +72,16 @@ typedef struct {
     uint8_t  *lock; } 
 cactype;
 
-EXT_RAM_ATTR cactype cac[MAXCACHEOBJECTS];
+cactype *cac; /* [MAXCACHEOBJECTS] (Viper: allocated, game/duke_tables.c) */
+
+/* Viper: cac[] from the scratch arena, with the engine's other tables
+   (duke_engine_tables_alloc(), engine.c) */
+void duke_cache_tables_alloc(void)
+{
+    cac = (cactype *)calloc(MAXCACHEOBJECTS, sizeof(cactype));
+    if (cac == NULL)
+        Error(EXIT_FAILURE, "Out of memory for cac[]\n");
+}
 EXT_RAM_ATTR int32_t lockrecip[200];
 
 // TC game directory

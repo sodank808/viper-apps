@@ -81,7 +81,7 @@ short neartagsector, neartagwall, neartagsprite;
 int32_t gc,neartaghitdist,lockclock,max_player_health,max_armour_amount,max_ammo_amount[MAX_WEAPONS];
 
 // int32_t temp_data[MAXSPRITES][6];
-EXT_RAM_ATTR struct weaponhit hittype[MAXSPRITES];
+struct weaponhit *hittype; /* [MAXSPRITES] (Viper: allocated, game/duke_tables.c) */
 EXT_RAM_ATTR short spriteq[1024];
 short spriteqloc,spriteqamount=64;
 
@@ -95,10 +95,10 @@ short numanimwalls;
 EXT_RAM_ATTR int32_t *animateptr[MAXANIMATES], animategoal[MAXANIMATES], animatevel[MAXANIMATES], animatecnt;
 // int32_t oanimateval[MAXANIMATES];
 short animatesect[MAXANIMATES];
-EXT_RAM_ATTR int32_t msx[2048],msy[2048];
+int32_t *msx, *msy; /* [2048] each (Viper: allocated, game/duke_tables.c) */
 short cyclers[MAXCYCLERS][6],numcyclers;
 
-EXT_RAM_ATTR char  fta_quotes[NUMOFFIRSTTIMEACTIVE][64];
+char  (*fta_quotes)[64]; /* [NUMOFFIRSTTIMEACTIVE][64] (Viper: allocated, game/duke_tables.c) */
 
 EXT_RAM_ATTR uint8_t  tempbuf[2048];
 EXT_RAM_ATTR uint8_t packbuf[576];
@@ -130,13 +130,13 @@ short title_zoom;
 fx_device device;
 
 EXT_RAM_ATTR SAMPLE Sound[ NUM_SOUNDS ];
-EXT_RAM_ATTR SOUNDOWNER SoundOwner[NUM_SOUNDS][4];
+SOUNDOWNER (*SoundOwner)[4]; /* [NUM_SOUNDS][4] (Viper: allocated, game/duke_tables.c) */
 
 uint8_t  numplayersprites,earthquaketime;
 
 int32_t fricxv,fricyv;
 struct player_orig po[MAXPLAYERS];
-EXT_RAM_ATTR struct player_struct ps[MAXPLAYERS];
+struct player_struct *ps; /* [MAXPLAYERS] (Viper: allocated, game/duke_tables.c) */
 struct user_defs ud;
 
 uint8_t  pus, pub;
@@ -144,12 +144,11 @@ EXT_RAM_ATTR uint8_t  syncstat, syncval[MAXPLAYERS][MOVEFIFOSIZ];
 int32_t syncvalhead[MAXPLAYERS], syncvaltail, syncvaltottail;
 
 input sync[MAXPLAYERS], loc;
-EXT_RAM_ATTR input recsync[RECSYNCBUFSIZ];
+input *recsync; /* [RECSYNCBUFSIZ] (Viper: allocated, game/duke_tables.c) */
 int32_t avgfvel, avgsvel, avgavel, avghorz, avgbits;
 
 
-EXT_RAM_ATTR input inputfifo[MOVEFIFOSIZ][MAXPLAYERS];
-EXT_RAM_ATTR input recsync[RECSYNCBUFSIZ];
+input (*inputfifo)[MAXPLAYERS]; /* [MOVEFIFOSIZ][MAXPLAYERS] (Viper: allocated, game/duke_tables.c) */
 
 int32_t movefifosendplc;
 
@@ -164,9 +163,9 @@ uint8_t  playerreadyflag[MAXPLAYERS],ready2send;
 uint8_t  playerquitflag[MAXPLAYERS];
 int32_t vel, svel, angvel, horiz, ototalclock, respawnactortime=768, respawnitemtime=768, groupfile;
 
-EXT_RAM_ATTR int32_t script[MAXSCRIPTSIZE];
+int32_t *script; /* [MAXSCRIPTSIZE] (Viper: allocated, game/duke_tables.c) */
 int32_t *scriptptr,*insptr,*labelcode,labelcnt;
-EXT_RAM_ATTR int32_t *actorscrptr[MAXTILES];
+int32_t **actorscrptr; /* [MAXTILES] (Viper: allocated, game/duke_tables.c) */
 int32_t *parsing_actor;
 char  *label,*textptr,error,warning ;
 uint8_t killit_flag;
@@ -229,8 +228,8 @@ int32_t myminlag[MAXPLAYERS], mymaxlag, otherminlag, bufferjitter = 1;
 short numclouds,clouds[128],cloudx[128],cloudy[128];
 int32_t cloudtotalclock = 0,totalmemory = 0;
 int32_t numinterpolations = 0, startofdynamicinterpolations = 0;
-EXT_RAM_ATTR int32_t oldipos[MAXINTERPOLATIONS];
-EXT_RAM_ATTR int32_t bakipos[MAXINTERPOLATIONS];
+int32_t *oldipos; /* [MAXINTERPOLATIONS] (Viper: allocated, game/duke_tables.c) */
+int32_t *bakipos; /* [MAXINTERPOLATIONS] (Viper: allocated, game/duke_tables.c) */
 EXT_RAM_ATTR int32_t *curipos[MAXINTERPOLATIONS];
 
 
@@ -284,7 +283,10 @@ void FixFilePath(char  *filename)
 
             if (dir == NULL)
             {
-                *ptr = PATH_SEP_CHAR;
+                /* Viper: put back what was there (was PATH_SEP_CHAR, which
+                   turned "DEFS.CON" into "DEFS.CON/" where "./" won't open,
+                   as on a device) */
+                *ptr = pch;
                 return;  /* maybe dir doesn't exist? give up. */
             }
 

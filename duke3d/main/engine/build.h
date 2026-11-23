@@ -16,12 +16,16 @@
 #define MAXSECTORS 1024
 #define MAXWALLS 8192
 #define MAXSPRITES 4096
-#define MAXTILES 9216
+/* Viper: Build's own 6144 (Chocolate Duke3D raised it to 9216): Duke's art
+   files go to 5120 tiles; loadpics() says so if one goes past */
+#define MAXTILES 6144
 
 #define MAXSTATUS 1024
 #define MAXPLAYERS 16
-#define MAXXDIM 1600
-#define MAXYDIM 1200
+/* Viper: the screen modes are 320x200 and 320x240 (display.c), so the
+   per-column and per-row tables are sized for those (was 1600x1200) */
+#define MAXXDIM 320
+#define MAXYDIM 240
 #define MAXPALOOKUPS 256
 #define MAXPSKYTILES 256
 #define MAXSPRITESONSCREEN 1024
@@ -138,14 +142,15 @@ typedef struct
 
 #pragma pack()
 
-EXTERN EXT_RAM_ATTR sectortype sector[MAXSECTORS];
-EXTERN EXT_RAM_ATTR walltype wall[MAXWALLS];
-EXTERN EXT_RAM_ATTR spritetype sprite[MAXSPRITES];
+/* Viper: allocated from the scratch arena at startup (game/duke_tables.c), not static */
+EXTERN sectortype *sector; /* [MAXSECTORS] */
+EXTERN walltype *wall; /* [MAXWALLS] */
+EXTERN spritetype *sprite; /* [MAXSPRITES] */
 
 EXTERN uint16_t mapCRC;
 
 EXTERN int32_t spritesortcnt;
-EXTERN EXT_RAM_ATTR spritetype tsprite[MAXSPRITESONSCREEN];
+EXTERN spritetype *tsprite; /* [MAXSPRITESONSCREEN] (Viper: allocated, game/duke_tables.c) */
 
 EXTERN uint8_t  vidoption;
 EXTERN int32_t xdim, ydim, numpages;
@@ -176,8 +181,9 @@ EXTERN EXT_RAM_ATTR short startumost[MAXXDIM], startdmost[MAXXDIM];
 EXTERN short pskyoff[MAXPSKYTILES], pskybits;
 
 EXTERN EXT_RAM_ATTR short headspritesect[MAXSECTORS+1], headspritestat[MAXSTATUS+1];
-EXTERN EXT_RAM_ATTR short prevspritesect[MAXSPRITES], prevspritestat[MAXSPRITES];
-EXTERN EXT_RAM_ATTR short nextspritesect[MAXSPRITES], nextspritestat[MAXSPRITES];
+/* [MAXSPRITES] each (Viper: allocated, game/duke_tables.c) */
+EXTERN short *prevspritesect, *prevspritestat;
+EXTERN short *nextspritesect, *nextspritestat;
 
 
 
