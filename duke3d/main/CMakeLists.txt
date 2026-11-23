@@ -1,0 +1,34 @@
+# engine/ is the Build engine and game/ the Duke Nukem 3D game, both from
+# Chocolate Duke3D by way of jkirsons' ESP32 port; audiolib/ is the Apogee
+# Sound System's mixer. The rest is the app around them. See ../README.md.
+idf_component_register(SRC_DIRS "." "engine" "game" "audiolib"
+                       INCLUDE_DIRS "." "engine" "game" "audiolib")
+
+# The engine is speed-bound (the renderer's inner loops), so it's built for
+# speed over the ELF apps' default -Os; this comes after it, so it wins.
+target_compile_options(${COMPONENT_LIB} PRIVATE
+    -O2
+    -DNDEBUG # the engine's asserts; the firmware doesn't export __assert_func
+    $<$<COMPILE_LANGUAGE:C>:-std=gnu17>)
+
+# The engine's warnings are upstream's, left as it has them. It mixes pointers
+# and integers as 1996 compilers allowed, which GCC 14 makes errors; these
+# keep them warnings (silenced by -w), as the ESP32 port's older GCC had them.
+set(engine_options
+    -w -Wno-error=int-conversion -Wno-error=incompatible-pointer-types
+    -Wno-error=implicit-function-declaration -Wno-error=implicit-int
+    -Wno-error=return-mismatch
+    # Its headers define variables (display.h, control.h, cvar_defs.h, ...),
+    # which compilers before GCC 10 merged into one (-fcommon)
+    -fcommon)
+# The ESP32 port was written for ESP-IDF 3, where int32_t was int; ESP-IDF 5
+# makes it long (the same size), and the code declares the same function with
+# both. newlib takes int32_t's type from __INT32_TYPE__, so the engine's own
+# files get int again. Only these files: the app's code and the SDK keep
+# ESP-IDF's types, and calls between them are the same either way.
+if(CMAKE_C_COMPILER MATCHES "xtensa")
+    list(APPEND engine_options -U__INT32_TYPE__ -D__INT32_TYPE__=int)
+endif()
+file(GLOB engine_srcs ${CMAKE_CURRENT_SOURCE_DIR}/engine/*.c
+     ${CMAKE_CURRENT_SOURCE_DIR}/game/*.c ${CMAKE_CURRENT_SOURCE_DIR}/audiolib/*.c)
+set_source_files_properties(${engine_srcs} PROPERTIES COMPILE_OPTIONS "${engine_options}")

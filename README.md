@@ -40,5 +40,6 @@ The repo, the SDK and the tooling are MIT ([`LICENSE`](LICENSE); LVGL's headers 
 | [Genesis](genesis/) | GPL-3.0, except its Z80 core: not for commercial distribution | [gwenesis](https://github.com/bzhxx/gwenesis), by way of [esp-cpp/gwenesis](https://github.com/esp-cpp/gwenesis) (`genesis/main/gwenesis/LICENSE`), with Musashi's 68000 and Marat Fayzullin's Z80 (`genesis/main/gwenesis/Z80.c`) |
 | [NetHack](nethack/) | NetHack General Public License; Lua under MIT | [NetHack 5.0.0](https://github.com/NetHack/NetHack) and the Lua 5.4.8 it bundles (`nethack/main/nethack/LICENSE`, `nethack/main/lua/lua.h`) |
 | [Wolfenstein 3D](wolf3d/) | GPL-2.0 | [Wolf4SDL](https://github.com/KS-Presto/Wolf4SDL), the port of id Software's source, with DOSBox's OPL emulator (`wolf3d/main/engine/license-gpl.txt`, `license-id.txt`) |
+| [Duke Nukem 3D](duke3d/) (in progress) | GPL-2.0, and the Build license | The game from [Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D) by way of [jkirsons/Duke3D](https://github.com/jkirsons/Duke3D) (`duke3d/main/game/LICENSE`); Ken Silverman's Build engine, free for non-commercial use (`duke3d/main/engine/BUILDLIC.txt`); the Apogee Sound System (`duke3d/main/audiolib/LICENSE`) |
 
 Game data (WADs, ROMs) is never committed here except where its license allows redistribution.
