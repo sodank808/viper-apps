@@ -4424,7 +4424,8 @@ short spawn( short j, short pn )
                 break;
 
             case WATERDRIP:
-                if((j >= 0 && sprite[j].statnum == 10) || sprite[j].statnum == 1)
+                /* Viper: j < 0 read sprite[-1] (the second test was outside j >= 0) */
+                if(j >= 0 && (sprite[j].statnum == 10 || sprite[j].statnum == 1))
                 {
                     sp->shade = 32;
                     if(sprite[j].pal != 1)
@@ -5905,7 +5906,7 @@ void animatesprites(int32_t x,int32_t y,short a,int32_t smoothratio)
 				// Lame fix. ok for w32. Doesn't work for other plateform.
 				// How to make a differene between a timer and an address??
             {
-                l = *(int32_t *)(t4+8);
+                l = *SCRIPT_PTR(t4+8); /* Viper: 64-bit */
 
                 switch( l )
                 {
@@ -5953,7 +5954,7 @@ void animatesprites(int32_t x,int32_t y,short a,int32_t smoothratio)
                         break;
                 }
 
-                t->picnum += k + ( *(int32_t *)t4 ) + l * t3;
+                t->picnum += k + ( *SCRIPT_PTR(t4) ) + l * t3; /* Viper: 64-bit */
 
                 if(l > 0)
                     while(tiles[t->picnum].dim.width == 0 && t->picnum > 0 )
@@ -7243,7 +7244,7 @@ void checkcommandline(int argc,char  **argv)
                         if(*c)
                         {
 							if(getGameDir()[0] != '\0'){
-								sprintf(confilename, "%s\\%s", getGameDir(), c);
+								sprintf(confilename, "%s/%s", getGameDir(), c); /* Viper: "/" (was "\\") */
 							}
 							else{
 								strcpy(confilename,c);
@@ -7259,7 +7260,7 @@ void checkcommandline(int argc,char  **argv)
                     case 'G':
                         c++;
                         if(*c){
-							char  fullpathgrpfile[16]; // 16 not enough
+							char  fullpathgrpfile[512]; /* Viper: [512] (was [16], which a folder's path overflows) */ // 16 not enough
 							memset(fullpathgrpfile, 0, 16);
 
                             if( strchr(c,'.') == 0){
@@ -7267,7 +7268,7 @@ void checkcommandline(int argc,char  **argv)
 							}
 
 							if(getGameDir()[0] != '\0'){
-								sprintf(fullpathgrpfile, "%s\\%s", getGameDir(), c);
+								sprintf(fullpathgrpfile, "%s/%s", getGameDir(), c); /* Viper: "/" (was "\\") */
 							}
 							else{
 								strcpy(fullpathgrpfile, c);
@@ -8004,7 +8005,7 @@ void findGRPToUse(uint8_t * groupfilefullpath)
 
 	if(getGameDir()[0] != '\0')
 	{
-		sprintf(groupfilefullpath, "%s\\%s", getGameDir(), baseDir);
+		sprintf(groupfilefullpath, "%s/%s", getGameDir(), baseDir); /* Viper: "/" (was "\\") */
 		hFind = FindFirstFile(groupfilefullpath, &FindFileData);
 		if (hFind == INVALID_HANDLE_VALUE)
 		{
@@ -8083,7 +8084,11 @@ void findGRPToUse(char * groupfilefullpath){
     printf("Scanning directory '%s' for a GRP file like '%s'.\n",directoryToScan,baseDir);
     SDL_LockDisplay();    
     DIR* dir =  opendir(directoryToScan);
-    printf("opendir %p\n", dir);
+    if (dir == NULL) /* Viper: no folder, no GRP (was readdir(NULL)) */
+    {
+        SDL_UnlockDisplay();
+        return;
+    }
 
     if (directoryToScan[strlen(directoryToScan)-1] != '/')
         strcat(directoryToScan,"/");
@@ -8162,6 +8167,12 @@ int duke_main(int argc,char  **argv)
 	printf("*** Chocolate DukeNukem3D v%d.%d ***\n\n", CHOCOLATE_DUKE_REV_X, CHOCOLATE_DUKE_REV_DOT_Y);
     
     /* Viper: the ESP32 port's SDL, LCD and SD card setup; the app's on Viper */
+
+    /* Viper: the folder with the GRP (-game_dir, from the app), before the
+       GRP is looked for; checkcommandline() reads the rest later */
+    for (i = 1; i + 1 < argc; i++)
+        if (stricmp(argv[i], "-game_dir") == 0)
+            setGameDir(argv[i + 1]);
 
 	// FIX_00033: Fake multi and AI are now fully working
 	ud.multimode = 1;  // xduke: must be done before checkcommandline or that will prevent Fakeplayer and AI
@@ -8728,7 +8739,7 @@ void opendemowrite(void)
     int32_t dummylong = 0;
     uint8_t  ver;
     short i;
-	char  fullpathdemofilename[16];
+	char  fullpathdemofilename[512]; /* Viper: [512] (was [16], which a folder's path overflows) */
 
     if(ud.recstat == 2) kclose(recfilep);
 
@@ -8737,7 +8748,7 @@ void opendemowrite(void)
 	// Are we loading a TC?
 	if(getGameDir()[0] != '\0'){
 		// Yes
-		sprintf(fullpathdemofilename, "%s\\%s", getGameDir(), d);
+		sprintf(fullpathdemofilename, "%s/%s", getGameDir(), d); /* Viper: "/" (was "\\") */
 	}
 	else{
 		// No 
@@ -10659,9 +10670,9 @@ void takescreenshot(void)
 	// If this is a TC save it to the TC's directory
 	if(getGameDir()[0] != '\0')
 	{
-		sprintf(szFilename, "%s\\%s", getGameDir(), SCREENSHOTPATH);
+		sprintf(szFilename, "%s/%s", getGameDir(), SCREENSHOTPATH); /* Viper: "/" (was "\\") */
 		mkdir(szFilename);
-		sprintf(szFilename, "%s\\%s\\%s", getGameDir(), SCREENSHOTPATH, tempbuf);
+		sprintf(szFilename, "%s/%s/%s", getGameDir(), SCREENSHOTPATH, tempbuf); /* Viper: "/" (was "\\") */
 	}
 	// otherwise let's save it to the root.
 	else

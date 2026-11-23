@@ -147,20 +147,38 @@ int DPMI_UnlockMemoryRegion
    return( status );
    }
 
+/* Viper: 64-bit: the descriptor was the pointer itself, in an int; it's now
+   a place in this table, plus one (0 is no memory) */
+#define DPMI_MAX_BLOCKS 8
+static void *dpmi_blocks[DPMI_MAX_BLOCKS];
+
 int DPMI_GetDOSMemory( void **ptr, int *descriptor, unsigned length )
 {
-	/* Lovely... */
-	
+	int i;
+
+	*ptr = NULL;
+	*descriptor = 0;
+	for (i = 0; i < DPMI_MAX_BLOCKS; i++)
+		if (dpmi_blocks[i] == NULL)
+			break;
+	if (i == DPMI_MAX_BLOCKS)
+		return DPMI_Error;
+
 	*ptr = (void *)malloc(length);
-	
-	*descriptor = (int) *ptr;
-	
-	return (descriptor == 0) ? DPMI_Error : DPMI_Ok;
+	if (*ptr == NULL)
+		return DPMI_Error;
+
+	dpmi_blocks[i] = *ptr;
+	*descriptor = i + 1;
+	return DPMI_Ok;
 }
 
 int DPMI_FreeDOSMemory( int descriptor )
 {
-	free((void *)descriptor);
-	
-	return (descriptor == 0) ? DPMI_Error : DPMI_Ok;
+	if (descriptor < 1 || descriptor > DPMI_MAX_BLOCKS)
+		return DPMI_Error;
+
+	free(dpmi_blocks[descriptor - 1]);
+	dpmi_blocks[descriptor - 1] = NULL;
+	return DPMI_Ok;
 }

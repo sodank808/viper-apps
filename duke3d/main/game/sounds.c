@@ -49,9 +49,15 @@ int32_t backflag,numenvsnds;
 ===================
 */
 
+extern int32 CommandSoundToggleOff; /* Viper: game.c's /ns */
+
 void SoundStartup( void )
    {
    int32 status;
+
+   /* Viper: /ns starts the game with no sound card, as if None were chosen
+      (the app passes it until its sound driver works, DESIGN.md's phase 4) */
+   if (CommandSoundToggleOff) FXDevice = NumSoundCards;
 
    // if they chose None lets return
    if (FXDevice == NumSoundCards) return;

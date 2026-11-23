@@ -179,10 +179,12 @@ struct _KeyMapping
 	kb_scancode key2;
 	
 	/* other mappings go here */
-} KeyMapping[MAXGAMEBUTTONS];
+};
+/* Viper: declared here, defined in control.c (was defined here) */
+extern struct _KeyMapping KeyMapping[MAXGAMEBUTTONS];
 
-int32 MouseMapping[MAXMOUSEBUTTONS];
-int32 MouseDigitalAxeMapping[MAXMOUSEAXES][2];  // [axesX/Y][directionLeft/Right or directionUp/Down]
+extern int32 MouseMapping[MAXMOUSEBUTTONS];
+extern int32 MouseDigitalAxeMapping[MAXMOUSEAXES][2];  // [axesX/Y][directionLeft/Right or directionUp/Down]
 
 
 int  ACTION(int i);

@@ -21,9 +21,7 @@
 #include <sys/stat.h>
 #include "platform.h"
 
-#if !PLATFORM_MACOSX
-#include <malloc.h>
-#endif
+/* Viper: no <malloc.h> (stdlib.h has malloc(); macOS has no malloc.h) */
 
 #include "build.h"
 
@@ -65,7 +63,7 @@ EXT_RAM_ATTR static short *dotp1[MAXYDIM], *dotp2[MAXYDIM];
 EXT_RAM_ATTR static char tempbuf[MAXWALLS];
 
 int32_t ebpbak, espbak;
-EXT_RAM_ATTR int32_t slopalookup[16384];
+EXT_RAM_ATTR intptr_t slopalookup[16384]; /* Viper: 64-bit: palette pointers (was int32_t) */
 
 /*
  * !!! used to be static. If we ever put the original setgamemode() back, this
@@ -695,7 +693,7 @@ IRAM_ATTR static void slowhline (int32_t xr, int32_t yp)
     asm1 = globalx1*r;
     asm2 = globaly2*r;
 
-    asm3 = (int32_t)globalpalwritten + (getpalookup(mulscale16(r,globvis),globalshade)<<8);
+    asm3 = (intptr_t)globalpalwritten + (getpalookup(mulscale16(r,globvis),globalshade)<<8); /* Viper: 64-bit */
     if (!(globalorientation&256))
     {
         mhline(globalbufplc,globaly1*r+globalxpanning-asm1*(xr-xl),(xr-xl)<<16,0L,
@@ -1637,7 +1635,9 @@ IRAM_ATTR static void parascan(int32_t dax1, int32_t dax2, int32_t sectnum,uint8
         wallnum = pvWalls[z].worldWallId;
         nextsectnum = wall[wallnum].nextsector;
 
-        if (dastat == 0) j = sector[nextsectnum].ceilingstat;
+        /* Viper: no sector[-1] when there's no next sector (it's tested below) */
+        if (nextsectnum < 0) j = 0;
+        else if (dastat == 0) j = sector[nextsectnum].ceilingstat;
         else j = sector[nextsectnum].floorstat;
 
         if ((nextsectnum < 0) || (wall[wallnum].cstat&32) || ((j&1) == 0))
@@ -1729,9 +1729,11 @@ IRAM_ATTR static void parascan(int32_t dax1, int32_t dax2, int32_t sectnum,uint8
 #define BITSOFPRECISION 3  /* Don't forget to change this in A.ASM also! */
 static void grouscan (int32_t dax1, int32_t dax2, int32_t sectnum, uint8_t  dastat)
 {
-    int32_t i, j, l, x, y, dx, dy, wx, wy, y1, y2, daz;
+    int32_t i, l, x, y, dx, dy, wx, wy, y1, y2, daz;
+    intptr_t j; /* Viper: 64-bit: a palette pointer */
     int32_t daslope, dasqr;
-    int32_t shoffs, shinc, m1, m2, *mptr1, *mptr2, *nptr1, *nptr2;
+    int32_t shoffs, shinc, m1, m2;
+    intptr_t *mptr1, *mptr2, *nptr1, *nptr2; /* Viper: 64-bit: into slopalookup[] */
     walltype *wal;
     sectortype *sec;
 
@@ -1867,7 +1869,7 @@ static void grouscan (int32_t dax1, int32_t dax2, int32_t sectnum, uint8_t  dast
     if (sec->visibility != 0) globvis = mulscale4(globvis,(int32_t)((uint8_t )(sec->visibility+16)));
     globvis = mulscale13(globvis,daz);
     globvis = mulscale16(globvis,xdimscale);
-    j =(int32_t) FP_OFF(palookup[globalpal]);
+    j = FP_OFF(palookup[globalpal]); /* Viper: 64-bit */
 
     setupslopevlin(((int32_t)(picsiz[globalpicnum]&15))+(((int32_t)(picsiz[globalpicnum]>>4))<<8),tiles[globalpicnum].data,-ylookup[1]);
 
@@ -1885,7 +1887,7 @@ static void grouscan (int32_t dax1, int32_t dax2, int32_t sectnum, uint8_t  dast
     if (globalzd > 0) m1 += (globalzd>>16);
     else m1 -= (globalzd>>16);
     m2 = m1+l;
-    mptr1 = (int32_t *)&slopalookup[y1+(shoffs>>15)];
+    mptr1 = &slopalookup[y1+(shoffs>>15)]; /* Viper: 64-bit */
     mptr2 = mptr1+1;
 
     for(x=dax1; x<=dax2; x++)
@@ -1900,8 +1902,8 @@ static void grouscan (int32_t dax1, int32_t dax2, int32_t sectnum, uint8_t  dast
         }
         if (y1 <= y2)
         {
-            nptr1 = (int32_t *)&slopalookup[y1+(shoffs>>15)];
-            nptr2 = (int32_t *)&slopalookup[y2+(shoffs>>15)];
+            nptr1 = &slopalookup[y1+(shoffs>>15)]; /* Viper: 64-bit */
+            nptr2 = &slopalookup[y2+(shoffs>>15)];
             while (nptr1 <= mptr1)
             {
                 *mptr1-- = j + (getpalookup((int32_t)mulscale24(krecipasm(m1),globvis),globalshade)<<8);
@@ -1916,7 +1918,7 @@ static void grouscan (int32_t dax1, int32_t dax2, int32_t sectnum, uint8_t  dast
             globalx3 = (globalx2>>10);
             globaly3 = (globaly2>>10);
             asm3 = mulscale16(y2,globalzd) + (globalzx>>6);
-            slopevlin(ylookup[y2]+x+frameoffset,krecipasm(asm3>>3),(int32_t)nptr2,y2-y1+1,globalx1,globaly1);
+            slopevlin(ylookup[y2]+x+frameoffset,krecipasm(asm3>>3),(intptr_t)nptr2,y2-y1+1,globalx1,globaly1);
 
             if ((x&15) == 0) faketimerhandler();
         }
@@ -3052,7 +3054,8 @@ IRAM_ATTR static int spritewallfront (spritetype *s, int32_t w)
 
 IRAM_ATTR static void transmaskvline(int32_t x)
 {
-    int32_t vplc, vinc, i, palookupoffs;
+    int32_t vplc, vinc, i;
+    uint8_t *palookupoffs; /* Viper: 64-bit: a pointer (was int32_t) */
     intptr_t bufplc, p;
     short y1v, y2v;
 
@@ -3063,7 +3066,7 @@ IRAM_ATTR static void transmaskvline(int32_t x)
     y2v--;
     if (y2v < y1v) return;
 
-    palookupoffs = (int32_t)FP_OFF(palookup[globalpal]) + (getpalookup((int32_t)mulscale16(swall[x],globvis),globalshade)<<8);
+    palookupoffs = palookup[globalpal] + (getpalookup((int32_t)mulscale16(swall[x],globvis),globalshade)<<8); /* Viper: 64-bit */
 
     vinc = swall[x]*globalyscale;
     vplc = globalzd + vinc*(y1v-globalhoriz+1);
@@ -3109,8 +3112,8 @@ IRAM_ATTR static void transmaskvline2 (int32_t x)
         return;
     }
 
-    palookupoffse[0] = (int32_t)FP_OFF(palookup[globalpal]) + (getpalookup((int32_t)mulscale16(swall[x],globvis),globalshade)<<8);
-    palookupoffse[1] = (int32_t)FP_OFF(palookup[globalpal]) + (getpalookup((int32_t)mulscale16(swall[x2],globvis),globalshade)<<8);
+    palookupoffse[0] = palookup[globalpal] + (getpalookup((int32_t)mulscale16(swall[x],globvis),globalshade)<<8); /* Viper: 64-bit */
+    palookupoffse[1] = palookup[globalpal] + (getpalookup((int32_t)mulscale16(swall[x2],globvis),globalshade)<<8); /* Viper: 64-bit */
 
     setuptvlineasm2(globalshiftval,palookupoffse[0],palookupoffse[1]);
 
@@ -3796,6 +3799,7 @@ IRAM_ATTR static void  dorotatesprite (int32_t sx, int32_t sy, int32_t z, short 
     uint8_t* bufplc;
     uint8_t* palookupoffs;
     uint8_t* p;
+    uint8_t* pend; /* Viper: 64-bit: was int32_t i */
     int32_t xoff, yoff, npoints, yplc, yinc, lx, rx, xx, xend;
     int32_t xv, yv, xv2, yv2, obuffermode=0, qlinemode=0, y1ve[4], y2ve[4], u4, d4;
     uint8_t  bad;
@@ -4069,15 +4073,15 @@ IRAM_ATTR static void  dorotatesprite (int32_t sx, int32_t sy, int32_t z, short 
 
                     if (d4 >= u4) vlineasm4(d4-u4+1,ylookup[u4]+p);
 
-                    i = p+ylookup[d4+1];
+                    pend = p+ylookup[d4+1]; /* Viper: 64-bit */
                     if (y2ve[0] > d4) 
-                        prevlineasm1(vince[0],palookupoffse[0],y2ve[0]-d4-1,vplce[0],bufplce[0],i+0);
+                        prevlineasm1(vince[0],palookupoffse[0],y2ve[0]-d4-1,vplce[0],bufplce[0],pend+0);
                     if (y2ve[1] > d4) 
-                        prevlineasm1(vince[1],palookupoffse[1],y2ve[1]-d4-1,vplce[1],bufplce[1],i+1);
+                        prevlineasm1(vince[1],palookupoffse[1],y2ve[1]-d4-1,vplce[1],bufplce[1],pend+1);
                     if (y2ve[2] > d4) 
-                        prevlineasm1(vince[2],palookupoffse[2],y2ve[2]-d4-1,vplce[2],bufplce[2],i+2);
+                        prevlineasm1(vince[2],palookupoffse[2],y2ve[2]-d4-1,vplce[2],bufplce[2],pend+2);
                     if (y2ve[3] > d4) 
-                        prevlineasm1(vince[3],palookupoffse[3],y2ve[3]-d4-1,vplce[3],bufplce[3],i+3);
+                        prevlineasm1(vince[3],palookupoffse[3],y2ve[3]-d4-1,vplce[3],bufplce[3],pend+3);
                 }
                 else
                 {
@@ -4097,11 +4101,11 @@ IRAM_ATTR static void  dorotatesprite (int32_t sx, int32_t sy, int32_t z, short 
 
                     if (d4 >= u4) mvlineasm4(d4-u4+1,ylookup[u4]+p);
 
-                    i = p+ylookup[d4+1];
-                    if (y2ve[0] > d4) mvlineasm1(vince[0],palookupoffse[0],y2ve[0]-d4-1,vplce[0],bufplce[0],i+0);
-                    if (y2ve[1] > d4) mvlineasm1(vince[1],palookupoffse[1],y2ve[1]-d4-1,vplce[1],bufplce[1],i+1);
-                    if (y2ve[2] > d4) mvlineasm1(vince[2],palookupoffse[2],y2ve[2]-d4-1,vplce[2],bufplce[2],i+2);
-                    if (y2ve[3] > d4) mvlineasm1(vince[3],palookupoffse[3],y2ve[3]-d4-1,vplce[3],bufplce[3],i+3);
+                    pend = p+ylookup[d4+1]; /* Viper: 64-bit */
+                    if (y2ve[0] > d4) mvlineasm1(vince[0],palookupoffse[0],y2ve[0]-d4-1,vplce[0],bufplce[0],pend+0);
+                    if (y2ve[1] > d4) mvlineasm1(vince[1],palookupoffse[1],y2ve[1]-d4-1,vplce[1],bufplce[1],pend+1);
+                    if (y2ve[2] > d4) mvlineasm1(vince[2],palookupoffse[2],y2ve[2]-d4-1,vplce[2],bufplce[2],pend+2);
+                    if (y2ve[3] > d4) mvlineasm1(vince[3],palookupoffse[3],y2ve[3]-d4-1,vplce[3],bufplce[3],pend+3);
                 }
 
                 faketimerhandler();
@@ -4114,16 +4118,16 @@ IRAM_ATTR static void  dorotatesprite (int32_t sx, int32_t sy, int32_t z, short 
                 if ((xv2&0x0000ffff) == 0)
                 {
                     qlinemode = 1;
-                    setuprhlineasm4(0L,yv2<<16,(xv2>>16)*tileHeight+(yv2>>16),palookupoffs,0L,0L);
+                    setuprhlineasm4(0L,yv2<<16,(xv2>>16)*tileHeight+(yv2>>16),(intptr_t)palookupoffs,0L,0L); /* Viper: 64-bit */
                 }
                 else
                 {
                     qlinemode = 0;
-                    setuprhlineasm4(xv2<<16,yv2<<16,(xv2>>16)*tileHeight+(yv2>>16),palookupoffs,tileHeight,0L);
+                    setuprhlineasm4(xv2<<16,yv2<<16,(xv2>>16)*tileHeight+(yv2>>16),(intptr_t)palookupoffs,tileHeight,0L); /* Viper: 64-bit */
                 }
             }
             else
-                setuprmhlineasm4(xv2<<16,yv2<<16,(xv2>>16)*tileHeight+(yv2>>16),palookupoffs,tileHeight,0L);
+                setuprmhlineasm4(xv2<<16,yv2<<16,(xv2>>16)*tileHeight+(yv2>>16),(intptr_t)palookupoffs,tileHeight,0L); /* Viper: 64-bit */
 
             y1 = uplc[x1];
             if (((dastat&8) == 0) && (startumost[x1] > y1)) y1 = startumost[x1];
@@ -4778,7 +4782,7 @@ IRAM_ATTR static void ceilspritehline (int32_t x2, int32_t y)
     asm1 = mulscale14(globalx2,v);
     asm2 = mulscale14(globaly2,v);
 
-    asm3 = (int32_t)FP_OFF(palookup[globalpal]) + (getpalookup((int32_t)mulscale28(klabs(v),globvis),globalshade)<<8);
+    asm3 = FP_OFF(palookup[globalpal]) + (getpalookup((int32_t)mulscale28(klabs(v),globvis),globalshade)<<8); /* Viper: 64-bit */
 
     if ((globalorientation&2) == 0)
         mhline(globalbufplc,bx,(x2-x1)<<16,0L,by,ylookup[y]+x1+frameoffset);
@@ -8276,7 +8280,8 @@ void setbrightness(uint8_t  dabrightness, uint8_t  *dapal)
 static void fillpolygon(int32_t npoints)
 {
     int32_t z, zz, x1, y1, x2, y2, miny, maxy, y, xinc, cnt;
-    int32_t ox, oy, bx, by, p, day1, day2;
+    int32_t ox, oy, bx, by, day1, day2;
+    uint8_t *p; /* Viper: 64-bit: a pointer (was int32_t) */
     short *ptr, *ptr2;
 
     miny = 0x7fffffff;
@@ -8943,7 +8948,7 @@ void drawmapview(int32_t dax, int32_t day, int32_t zoome, short ang)
             else
                 globalshade = ((int32_t)sector[spr->sectnum].floorshade);
             globalshade = max(min(globalshade+spr->shade+6,numpalookups-1),0);
-            asm3 = (int32_t) FP_OFF(palookup[spr->pal]+(globalshade<<8));
+            asm3 = FP_OFF(palookup[spr->pal]+(globalshade<<8)); /* Viper: 64-bit */
             globvis = globalhisibility;
             if (sec->visibility != 0) globvis = mulscale4(globvis,(int32_t)((uint8_t )(sec->visibility+16)));
             globalpolytype = ((spr->cstat&2)>>1)+1;
@@ -9000,7 +9005,8 @@ void drawmapview(int32_t dax, int32_t day, int32_t zoome, short ang)
 
 void clearview(int32_t dacol)
 {
-    int32_t p, y, dx;
+    int32_t y, dx;
+    uint8_t *p; /* Viper: 64-bit: a pointer (was int32_t) */
 
     if (qsetmode != 200) return;
 

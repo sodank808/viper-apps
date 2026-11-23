@@ -6,6 +6,7 @@
 #define DUKE_LIBC_H
 
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -33,6 +34,19 @@ clock_t duke_clock(void);
 double duke_atof(const char *s);
 int duke_getch(void);
 int duke_vprintf(const char *format, va_list args);
+
+/* The engine's memory: a list of every block, so the app can free them all
+ * when it closes, wherever the engine was (duke_libc_release()) */
+void *duke_malloc(size_t size);
+void *duke_calloc(size_t count, size_t size);
+void *duke_realloc(void *ptr, size_t size);
+void duke_free(void *ptr);
+/* Frees every block the engine allocated and closes every file it left
+ * open; the app calls it when the engine has stopped */
+void duke_libc_release(void);
+/* The engine's memory now and at most, in bytes */
+size_t duke_heap_used(void);
+size_t duke_heap_peak(void);
 
 /* Leaves the engine for the app: an error's message (or NULL), back to the
  * engine thread's start (duke_app.cpp) */
@@ -62,6 +76,10 @@ void duke_exit(int code) __attribute__((noreturn));
 #define getchar() duke_getch()
 #define vprintf(f, a) duke_vprintf(f, a)
 #define exit(code) duke_exit(code)
+#define malloc(size) duke_malloc(size)
+#define calloc(count, size) duke_calloc(count, size)
+#define realloc(ptr, size) duke_realloc(ptr, size)
+#define free(ptr) duke_free(ptr)
 #endif
 
 #endif

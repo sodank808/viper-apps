@@ -34,7 +34,9 @@
 #ifndef max
 #define max(x,y) (((x) > (y)) ? (x) : (y))
 #endif
-#define FP_OFF(x) ((int32_t) (x))
+/* A pointer as a number: intptr_t, so it holds a pointer on a 64-bit host
+   (the simulator) as well as on the device (Viper: was int32_t) */
+#define FP_OFF(x) ((intptr_t) (x))
 #ifndef O_BINARY
 #define O_BINARY 0
 #endif

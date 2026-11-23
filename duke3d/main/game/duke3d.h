@@ -33,9 +33,7 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 
 
 #include "platform.h"
-#if !PLATFORM_MACOSX
-#include <malloc.h>
-#endif
+/* Viper: no <malloc.h> (stdlib.h has malloc(); macOS has no malloc.h) */
 
 #ifdef _WIN32
 #include "../../Engine/src/windows/inttypes.h"
@@ -371,9 +369,9 @@ struct animwalltype
 extern EXT_RAM_ATTR struct animwalltype animwall[MAXANIMWALLS];
 extern short numanimwalls,probey,lastprobey;
 
-char  *mymembuf;
+extern char  *mymembuf; /* Viper: declared here, defined in global.c */
 extern uint8_t  typebuflen;
-char typebuf[41];
+extern char typebuf[41];
 extern EXT_RAM_ATTR uint8_t  MusicPtr[1];
 extern EXT_RAM_ATTR int32_t msx[2048],msy[2048];
 extern short cyclers[MAXCYCLERS][6],numcyclers;
@@ -551,6 +549,22 @@ extern uint8_t  playerreadyflag[MAXPLAYERS],playerquitflag[MAXPLAYERS];
 extern EXT_RAM_ATTR char  sounds[NUM_SOUNDS][14];
 
 extern int32_t EXT_RAM_ATTR script[MAXSCRIPTSIZE];
+
+/* Viper: a place in the compiled CON script, as the script's own words and
+ * the actors' T2/T5/T6 keep it. The game stored the address itself, in 32
+ * bits, which a 64-bit host (the simulator) can't; this keeps the byte
+ * offset from &script[0] instead, plus SCRIPT_BIAS, so a reference is still
+ * a large number as the address was: 0 still means none, and the game's own
+ * test for "an address, not a timer" (t4 > 10000 in game.c) still holds.
+ * Saves write the offset without the bias, as they wrote the address less
+ * &script[0] before, so their format is unchanged. */
+#define SCRIPT_BIAS 0x10000000
+#define SCRIPT_OFF(p) ((int32_t)((intptr_t)(p) - (intptr_t)script) + SCRIPT_BIAS)
+/* (XOR takes the bias off, as every reference has its bit set: written as a
+   subtraction, the compiler folds script - SCRIPT_BIAS into an address
+   outside the app, which an ELF app can't have relocated) */
+#define SCRIPT_PTR(o) ((int32_t *)((intptr_t)script + ((o) ^ SCRIPT_BIAS)))
+#define SCRIPT_IS_REF(o) ((o) >= SCRIPT_BIAS && (o) < SCRIPT_BIAS + (int32_t)sizeof(script))
 extern int32_t *scriptptr,*insptr,*labelcode,labelcnt;
 extern char  *label,*textptr,error,warning;
 extern uint8_t killit_flag;

@@ -364,19 +364,21 @@ int loadplayer(int8_t spot)
 
      kdfread(&scriptptrs[0],1,MAXSCRIPTSIZE,fil);
      kdfread(&script[0],4,MAXSCRIPTSIZE,fil);
+     /* Viper: 64-bit: references in memory are SCRIPT_OFF()'s (duke3d.h) */
      for(i=0;i<MAXSCRIPTSIZE;i++)
         if( scriptptrs[i] )
-     {
-         j = (int32_t)script[i]+(int32_t)&script[0];
-         script[i] = j;
-     }
+            script[i] += SCRIPT_BIAS;
 
-     kdfread(&actorscrptr[0],4,MAXTILES,fil);
-     for(i=0;i<MAXTILES;i++)
-         if(actorscrptr[i])
+     /* Viper: 64-bit: saved as 4-byte offsets, read whole (kdfread() is
+        compressed in blocks) into a table of them */
      {
-        j = (int32_t)actorscrptr[i]+(int32_t)&script[0];
-        actorscrptr[i] = (int32_t *)j;
+        int32_t *offsets = (int32_t *)malloc(MAXTILES*4);
+        if(offsets == NULL)
+            Error(EXIT_FAILURE, "Out of memory loading a game\n");
+        kdfread(offsets,4,MAXTILES,fil);
+        for(i=0;i<MAXTILES;i++)
+            actorscrptr[i] = offsets[i] ? (int32_t *)((intptr_t)&script[0]+offsets[i]) : NULL;
+        free(offsets);
      }
 
      kdfread(&scriptptrs[0],1,MAXSPRITES,fil);
@@ -384,7 +386,7 @@ int loadplayer(int8_t spot)
 
      for(i=0;i<MAXSPRITES;i++)
      {
-        j = (int32_t)(&script[0]);
+        j = SCRIPT_BIAS; /* Viper: 64-bit (was &script[0]) */
         if( scriptptrs[i]&1 ) T2 += j;
         if( scriptptrs[i]&2 ) T5 += j;
         if( scriptptrs[i]&4 ) T6 += j;
@@ -396,8 +398,12 @@ int loadplayer(int8_t spot)
 
          kdfread(&animatecnt,sizeof(animatecnt),1,fil);
          kdfread(&animatesect[0],2,MAXANIMATES,fil);
-         kdfread(&animateptr[0],4,MAXANIMATES,fil);
-     for(i = animatecnt-1;i>=0;i--) animateptr[i] = (int32_t *)((int32_t)animateptr[i]+(int32_t)(&sector[0]));
+         /* Viper: 64-bit: saved as 4-byte offsets from &sector[0] */
+         {
+            int32_t *offsets = (int32_t *)tempbuf;
+            kdfread(offsets,4,MAXANIMATES,fil);
+            for(i = animatecnt-1;i>=0;i--) animateptr[i] = (int32_t *)((intptr_t)(&sector[0])+offsets[i]);
+         }
          kdfread(&animategoal[0],4,MAXANIMATES,fil);
          kdfread(&animatevel[0],4,MAXANIMATES,fil);
 
@@ -557,7 +563,7 @@ int saveplayer(int8_t spot)
      char  *fnptr,scriptptrs[MAXSCRIPTSIZE];
          FILE *fil;
      int32_t bv = BYTEVERSION;
-	 char  fullpathsavefilename[16];
+	 char  fullpathsavefilename[512]; /* Viper: [512] (was [16], which a folder's path overflows) */
 
      if(spot < 0)
      {
@@ -592,7 +598,7 @@ int saveplayer(int8_t spot)
 	if(getGameDir()[0] != '\0')
 	{
 		// Yes
-		sprintf(fullpathsavefilename, "%s\\%s", getGameDir(), fnptr);
+		sprintf(fullpathsavefilename, "%s/%s", getGameDir(), fnptr); /* Viper: "/" (was "\\") */
 	}
 	else
 	{
@@ -649,11 +655,10 @@ int saveplayer(int8_t spot)
 
      for(i=0;i<MAXSCRIPTSIZE;i++)
      {
-          if( (int32_t)script[i] >= (int32_t)(&script[0]) && (int32_t)script[i] < (int32_t)(&script[MAXSCRIPTSIZE]) )
+          if( SCRIPT_IS_REF(script[i]) ) /* Viper: 64-bit (duke3d.h) */
           {
                 scriptptrs[i] = 1;
-                j = (int32_t)script[i] - (int32_t)&script[0];
-                script[i] = j;
+                script[i] -= SCRIPT_BIAS;
           }
           else scriptptrs[i] = 0;
      }
@@ -663,23 +668,17 @@ int saveplayer(int8_t spot)
 
      for(i=0;i<MAXSCRIPTSIZE;i++)
         if( scriptptrs[i] )
-     {
-        j = script[i]+(int32_t)&script[0];
-        script[i] = j;
-     }
+            script[i] += SCRIPT_BIAS; /* Viper: 64-bit */
 
-     for(i=0;i<MAXTILES;i++)
-         if(actorscrptr[i])
+     /* Viper: 64-bit: written as 4-byte offsets from &script[0], as before */
      {
-        j = (int32_t)actorscrptr[i]-(int32_t)&script[0];
-        actorscrptr[i] = (int32_t *)j;
-     }
-     dfwrite(&actorscrptr[0],4,MAXTILES,fil);
-     for(i=0;i<MAXTILES;i++)
-         if(actorscrptr[i])
-     {
-         j = (int32_t)actorscrptr[i]+(int32_t)&script[0];
-         actorscrptr[i] = (int32_t *)j;
+        int32_t *offsets = (int32_t *)malloc(MAXTILES*4);
+        if(offsets == NULL)
+            Error(EXIT_FAILURE, "Out of memory saving a game\n");
+        for(i=0;i<MAXTILES;i++)
+            offsets[i] = actorscrptr[i] ? (int32_t)((intptr_t)actorscrptr[i]-(intptr_t)&script[0]) : 0;
+        dfwrite(&offsets[0],4,MAXTILES,fil);
+        free(offsets);
      }
 
      for(i=0;i<MAXSPRITES;i++)
@@ -688,19 +687,19 @@ int saveplayer(int8_t spot)
 
         if(actorscrptr[PN] == 0) continue;
 
-        j = (int32_t)&script[0];
+        j = SCRIPT_BIAS; /* Viper: 64-bit (was &script[0]) */
 
-        if(T2 >= j && T2 < (int32_t)(&script[MAXSCRIPTSIZE]) )
+        if( SCRIPT_IS_REF(T2) )
         {
             scriptptrs[i] |= 1;
             T2 -= j;
         }
-        if(T5 >= j && T5 < (int32_t)(&script[MAXSCRIPTSIZE]) )
+        if( SCRIPT_IS_REF(T5) )
         {
             scriptptrs[i] |= 2;
             T5 -= j;
         }
-        if(T6 >= j && T6 < (int32_t)(&script[MAXSCRIPTSIZE]) )
+        if( SCRIPT_IS_REF(T6) )
         {
             scriptptrs[i] |= 4;
             T6 -= j;
@@ -713,7 +712,7 @@ int saveplayer(int8_t spot)
     for(i=0;i<MAXSPRITES;i++)
     {
         if(actorscrptr[PN] == 0) continue;
-        j = (int32_t)&script[0];
+        j = SCRIPT_BIAS; /* Viper: 64-bit (was &script[0]) */
 
         if(scriptptrs[i]&1)
             T2 += j;
@@ -728,9 +727,13 @@ int saveplayer(int8_t spot)
      dfwrite(&pskyoff[0],sizeof(pskyoff[0]),MAXPSKYTILES,fil);
          dfwrite(&animatecnt,sizeof(animatecnt),1,fil);
          dfwrite(&animatesect[0],2,MAXANIMATES,fil);
-         for(i = animatecnt-1;i>=0;i--) animateptr[i] = (int32_t *)((int32_t)animateptr[i]-(int32_t)(&sector[0]));
-         dfwrite(&animateptr[0],4,MAXANIMATES,fil);
-         for(i = animatecnt-1;i>=0;i--) animateptr[i] = (int32_t *)((int32_t)animateptr[i]+(int32_t)(&sector[0]));
+         /* Viper: 64-bit: written as 4-byte offsets from &sector[0], as before */
+         {
+            int32_t offsets[MAXANIMATES];
+            memset(offsets,0,sizeof(offsets));
+            for(i = animatecnt-1;i>=0;i--) offsets[i] = (int32_t)((intptr_t)animateptr[i]-(intptr_t)(&sector[0]));
+            dfwrite(&offsets[0],4,MAXANIMATES,fil);
+         }
          dfwrite(&animategoal[0],4,MAXANIMATES,fil);
          dfwrite(&animatevel[0],4,MAXANIMATES,fil);
 

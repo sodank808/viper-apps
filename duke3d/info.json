@@ -1,0 +1,7 @@
+{
+    "name": "Duke Nukem 3D",
+    "shortname": "Duke3D",
+    "type": "NATIVE",
+    "url": "elf://app.viper.duke3d",
+    "icon_path": "icon.png"
+}

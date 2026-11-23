@@ -13,8 +13,10 @@
 #include "duke_attr.h" /* Viper: was esp_attr.h */
 
 /* set these in your _platform_init() implementation. */
-int _argc;
-char  **_argv;
+/* Viper: declared here, defined in display.c (a header can't define them
+   once -fcommon is gone) */
+extern int _argc;
+extern char  **_argv;
 
 /* !!! gads, look at all the namespace polution... */
 extern int32_t xres, yres, bytesperline, imageSize, maxpages;

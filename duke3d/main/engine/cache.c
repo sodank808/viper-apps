@@ -74,7 +74,7 @@ EXT_RAM_ATTR cactype cac[MAXCACHEOBJECTS];
 EXT_RAM_ATTR int32_t lockrecip[200];
 
 // TC game directory
-char  game_dir[512] = { "/sd/duke3d\0" };
+char  game_dir[512]; /* Viper: the app sets it (-game_dir); was "/sd/duke3d" */
 
 void initcache(uint8_t* dacachestart, int32_t dacachesize)
 {
@@ -100,7 +100,7 @@ void allocache (uint8_t** newhandle, int32_t newbytes, uint8_t  *newlockptr)
 	if ((uint32_t)newbytes > (uint32_t)cachesize)
 	{
 		printf("Cachesize: %d\n",cachesize);
-		printf("*Newhandle: 0x%x, Newbytes: %d, *Newlock: %d\n",(unsigned int)newhandle,newbytes,*newlockptr);
+		printf("*Newhandle: %p, Newbytes: %d, *Newlock: %d\n",(void *)newhandle,newbytes,*newlockptr); /* Viper: 64-bit */
 		reportandexit("BUFFER TOO BIG TO FIT IN CACHE!\n");
 	}
 
@@ -175,7 +175,7 @@ void suckcache (int32_t *suckptr)
 
 		/* Can't exit early, because invalid pointer might be same even though lock = 0 */
 	for(i=0;i<cacnum;i++)
-		if ((int32_t )(*cac[i].hand) == (int32_t )suckptr)
+		if ((void *)(*cac[i].hand) == (void *)suckptr) /* Viper: 64-bit: compare the pointers whole */
 		{
 			if (*cac[i].lock) *cac[i].hand = 0;
 			cac[i].lock = &zerochar;
@@ -227,7 +227,7 @@ void reportandexit(char  *errormessage)
 		printf("%d- ",i);
 		if(cac[i].hand != NULL)
 		{
-			printf("ptr: 0x%x, ",(int8_t)*cac[i].hand);
+			printf("ptr: %p, ",(void *)*cac[i].hand); /* Viper: 64-bit */
 			printf("leng: %d, ",cac[i].leng);
 			printf("lock: %d\n",*cac[i].lock);
 			j += cac[i].leng;

@@ -6,6 +6,7 @@
 #include "duke_libc.h"
 
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,6 +105,109 @@ int duke_fstat(int fd, struct stat *st) {
 }
 
 int duke_unlink(const char *path) { return remove(path); }
+
+// ---- memory ------------------------------------------------------------------------
+
+// A block the engine allocated: kept in a list, so that closing the app frees
+// them all, wherever the engine was. Four words, so what follows is as aligned
+// as malloc()'s (16 bytes on a device, 32 on a 64-bit host)
+typedef struct Block {
+    struct Block *prev;
+    struct Block *next;
+    size_t size;
+    size_t unused;
+} Block;
+
+// (Linked up at the first allocation: a static initializer that points the
+// list at itself makes the device's linker assert, in an app's shared object)
+static Block blocks;
+static size_t heap_used, heap_peak;
+
+void *duke_malloc(size_t size) {
+    Block *b = (Block *)malloc(sizeof(Block) + size);
+    if (!b) {
+        return NULL;
+    }
+    if (!blocks.next) {
+        blocks.next = blocks.prev = &blocks;
+    }
+    b->size = size;
+    b->next = blocks.next;
+    b->prev = &blocks;
+    blocks.next->prev = b;
+    blocks.next = b;
+    heap_used += size;
+    if (heap_used > heap_peak) {
+        heap_peak = heap_used;
+    }
+    return b + 1;
+}
+
+void duke_free(void *ptr) {
+    Block *b;
+    if (!ptr) {
+        return;
+    }
+    b = (Block *)ptr - 1;
+    b->prev->next = b->next;
+    b->next->prev = b->prev;
+    heap_used -= b->size;
+    free(b);
+}
+
+void *duke_calloc(size_t count, size_t size) {
+    void *p;
+    if (size && count > SIZE_MAX / size) {
+        return NULL;
+    }
+    p = duke_malloc(count * size);
+    if (p) {
+        memset(p, 0, count * size);
+    }
+    return p;
+}
+
+void *duke_realloc(void *ptr, size_t size) {
+    size_t old;
+    void *p;
+    if (!ptr) {
+        return duke_malloc(size);
+    }
+    if (size == 0) {
+        duke_free(ptr);
+        return NULL;
+    }
+    old = ((Block *)ptr - 1)->size;
+    p = duke_malloc(size);
+    if (p) {
+        memcpy(p, ptr, old < size ? old : size);
+        duke_free(ptr);
+    }
+    return p;
+}
+
+size_t duke_heap_used(void) { return heap_used; }
+
+size_t duke_heap_peak(void) { return heap_peak; }
+
+void duke_libc_release(void) {
+    int fd;
+    Block *b = blocks.next;
+    while (b && b != &blocks) {
+        Block *next = b->next;
+        free(b);
+        b = next;
+    }
+    blocks.next = blocks.prev = &blocks;
+    heap_used = 0;
+    heap_peak = 0;
+    for (fd = DUKE_FIRST_FD; fd < DUKE_MAX_FILES; fd++) {
+        if (files[fd]) {
+            fclose(files[fd]);
+            files[fd] = NULL;
+        }
+    }
+}
 
 // ---- numbers, the clock ---------------------------------------------------------
 

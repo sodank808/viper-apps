@@ -43,6 +43,9 @@ int TIMER_GetPlatformTicksInOneSecond(int64_t* t);
 void TIMER_GetPlatformTicks(int64_t* t);
 
     /* !!! move these elsewhere? */
+int _argc; /* Viper: defined here, not in display.h */
+char  **_argv;
+
 int32_t xres, yres, bytesperline, imageSize, maxpages;
 uint8_t* frameplace;
 

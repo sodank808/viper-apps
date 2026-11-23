@@ -1,6 +1,6 @@
 # Duke Nukem 3D: the port's plan
 
-Status: in progress. Phase 0 (the import, building and passing the loader's check) is done; the game hasn't run yet. Current as of 2026-11-22.
+Status: in progress. Phases 0 (the import) and 1 (the simulator) are done: the game runs in the simulator from its title screens into E1L1. It hasn't run on a device; as built it's too big to load there (phase 2). Current as of 2026-11-22.
 
 This plan ports Duke Nukem 3D to Viper as an ELF app on the SD card, the way Doom ([`../doom/`](../doom/)) and Wolfenstein 3D ([`../wolf3d/`](../wolf3d/)) are. It plays the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5). It doesn't attempt EDuke32's features (Polymost, mods, CON extensions).
 
@@ -94,23 +94,16 @@ Select tapped by itself opens the map. Menus get menu keys, as Wolfenstein's do.
 
 ## The simulator: 64-bit, names, relaunching
 
-The simulator compiles every app here into one program for a 64-bit host:
-
-- **Pointers in 32-bit words.** `gamedef.c` stores `(int32_t) scriptptr` in `labelcode[]` and in `script[]` itself, for jumps, states and actions, and actors keep script pointers in `hittype[].temp_data[]` (`T5`, the action). Convert these to offsets from `script` (the fix later ports made), with a helper so every read goes through it. This touches `actors.c`, `gamedef.c`'s `parse()`, `player.c` and saves, so it's the riskiest edit to the game: compare a demo's playback before and after. The engine has more of the same (`FP_OFF()`, `intptr_t` that was 32 bits); GCC 14's `-Wint-conversion` points at them.
-- **Names.** The engine's globals (`sprite`, `wall`, `ps`, `Error`, `main`, ...) would collide with other apps' and the firmware's. Wolfenstein's answer carries over: a generated header that gives each a prefix (`tools/gen_names.py`).
-- **Globals keep their values** from one launch to the next, where a device loads the app afresh. Wolfenstein copies its engine's sections when it first opens and puts them back (with Clang); the same works here.
-- **`__APPLE__` and `PLATFORM_*`.** The code has macOS and Unix branches (`global.h`, `game.c`, `engine.c`) that the simulator's compiler would take. Every one should test `PLATFORM_VIPER` instead.
-
-Until this phase is done the app has no `info.json`, so the simulator doesn't compile it.
+Done in phase 1; README.md has the details ("64-bit", "The simulator"). In short: the renderer's pointer "registers" are `intptr_t`; the CON script keeps offsets (plus a bias) instead of addresses; a generated header prefixes the vendored code's 1,462 globals; the simulator snapshots and restores the engine's variables between launches (Clang only); every allocation and open file is tracked and released at close; and the engine yields when it spins on the clock.
 
 ## Phases
 
 Each phase is its own commit, made when it's verified.
 
 0. **Import (done).** The code as described, the app's shell, and the engine building for the device: `make APP=duke3d` builds `app.elf` and `check_app_elf.py` passes (API level 1). The SDL driver became `engine/display.c` on `duke_platform.h`, the libc calls the firmware doesn't export went to `duke_libc.c`, and the sound driver is a stub.
-1. **The simulator.** 64-bit fixes, the names prefix, relaunching, `PLATFORM_VIPER` branches, `info.json`, and `tests/test_duke3d_boot.cpp`: opening without a GRP shows the message; with `VIPER_SIM_DUKE3D_GRP` set, it plays the first demo, opens the menu and starts E1L1. Done when the all-apps and leak tests pass, the app opens three times without growing, and the title and E1L1 show in the simulator. The simulator is where the game first runs, since it's the fastest loop.
+1. **The simulator (done).** 64-bit fixes, the names prefix, relaunching, the tracked allocator, `info.json` and an icon, and `tests/test_duke3d_boot.cpp`: opening without a GRP shows the message; with `VIPER_SIM_DUKE3D_GRP` set, the title screens run to the main menu, New Game starts E1L1, and three launches leave nothing behind. (The shareware's demos are version 0, which the game doesn't play, so there's no demo to watch; README.md.) ASan found three upstream out-of-bounds bugs on the way, fixed. Not done: the `__APPLE__` branches in `global.h` and friends still take their macOS paths in the simulator, harmlessly so far.
 2. **Memory (device).** The steps above, until the app loads on a device with room for the cache. Done when the title, then E1L1, render on a device, with code, table, cache and free PSRAM sizes recorded in the README.
-3. **Input and saves.** The button mapping, menu keys, config and saves in the data folder. Done when E1L1 can be finished, saved and loaded in the simulator.
+3. **Input and saves.** The button mapping, menu keys, config and saves in the data folder. (For now the game writes `duke3d.cfg` to the working directory when it quits: the firmware checkout's root, in the simulator's tests.) Done when E1L1 can be finished, saved and loaded in the simulator.
 4. **Sound effects.** multivoc, the ring and the audio tap. Done when sound effects play without crackling in the simulator, then on a device.
 5. **Performance (device).** Profile, place hot tables in `.shared_dram`, check the IRAM experiment, and try 320x240. Done when the frame rate in E1L1's opening area and in the slowest room found in E1 is recorded, and the cache-miss log shows no rereads mid-level after warm-up.
 6. **Music.** MIDI through dbopl with the `gmtimbre` bank. Done when E1's music plays alongside sound effects without frame drops.

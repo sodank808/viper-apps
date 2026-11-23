@@ -13,8 +13,10 @@
 // The picture is the engine's 8-bit screen, handed to the display as an
 // indexed frame with the game's palette, which stretches it to the screen.
 //
-// Phase 0 of DESIGN.md: the engine builds and links; nothing here has run
-// yet.
+// Everything the engine allocates and opens goes through duke_libc.c's lists,
+// so closing the app frees it wherever the engine was. In the simulator,
+// which runs the app many times in one program, the engine's variables are
+// put back as they were before each start (restart_state()).
 
 #include <dirent.h>
 #include <pthread.h>
@@ -30,13 +32,32 @@
 #include <string>
 #include <vector>
 
+#include "duke_app.h"
 #include "duke_platform.h"
 #include "gfx/font_unscii8.hpp"
 #include "gfx/surface.hpp"
 #include "gfx/ui.hpp"
 #include "viper_app.h"
 
-extern "C" int duke_main(int argc, char **argv);
+// The simulator links the app into its own program, so the engine's
+// variables keep their values from one launch to the next (a device loads the
+// app afresh). The engine's are in sections of their own there
+// (engine/duke_prefix.h), which these bound.
+#if defined(VIPER_APP_STATIC_NAME) && defined(__clang__)
+#define DUKE_RESTART_STATE 1
+#ifdef __APPLE__
+extern char duke_data_start __asm("section$start$__DATA$__duke_data");
+extern char duke_data_end __asm("section$end$__DATA$__duke_data");
+extern char duke_bss_start __asm("section$start$__DATA$__duke_bss");
+extern char duke_bss_end __asm("section$end$__DATA$__duke_bss");
+#else
+extern "C" char __start_duke_data, __stop_duke_data, __start_duke_bss, __stop_duke_bss;
+#define duke_data_start __start_duke_data
+#define duke_data_end __stop_duke_data
+#define duke_bss_start __start_duke_bss
+#define duke_bss_end __stop_duke_bss
+#endif
+#endif
 
 namespace {
 
@@ -54,6 +75,15 @@ constexpr long kFrameWaitMs = 5000;
 #else
 constexpr long kFrameWaitMs = 100;
 #endif
+
+// The engine waits for time as DOS games did, reading the clock in a loop
+// (while (totalclock < t) getpackets(); and the like), where a timer
+// interrupt moved it. Here the clock moves only between turns, so when the
+// engine reads it this many times in one turn without showing a frame, it's
+// waiting, and gets the next frame's time (duke_ticks_ms()). Drawing a frame
+// reads it far fewer times (faketimerhandler()); counting reads, not time,
+// keeps the simulator's tests on simulated time.
+constexpr uint32_t kClockReadsPerWait = 500;
 
 enum class State {
     Running, // the engine is running
@@ -90,7 +120,8 @@ struct Duke {
     // The engine's, while it runs
     uint32_t start_ms = 0;
     uint32_t ticks = 0;
-    uint32_t buttons = 0; // as of the last frame the engine saw
+    uint32_t buttons = 0;     // as of the last frame the engine saw
+    uint32_t clock_reads = 0; // this turn (kClockReadsPerWait)
     std::vector<KeyEvent> keys;
     size_t key_read = 0;
 
@@ -149,11 +180,60 @@ void show_message(const std::string &text) {
     g->state = State::Message;
 }
 
+// ---- starting the engine again (the simulator) ----------------------------------
+
+#ifdef DUKE_RESTART_STATE
+// The engine's initialized variables as the program loaded them. Static, so
+// the tests that check an app's launches don't count it as the app's.
+char g_initial_data[256 * 1024];
+bool g_saved = false;
+
+// Byte by byte, unchecked: the sections hold AddressSanitizer's red zones
+// around each variable, which a checked copy would stop at
+__attribute__((no_sanitize("address"))) void copy_bytes(volatile char *to,
+                                                        const volatile char *from, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        to[i] = from[i];
+    }
+}
+#endif
+
+// Puts the engine's variables back as they were before it first ran in this
+// program: on a device nothing to do. Returns false where that can't be done
+// (a simulator built with GCC) and the engine has run before.
+bool restart_state() {
+#ifdef DUKE_RESTART_STATE
+    const size_t data = &duke_data_end - &duke_data_start;
+    const size_t bss = &duke_bss_end - &duke_bss_start;
+    if (data > sizeof(g_initial_data)) {
+        viper_log("duke3d: the engine's data (%u KB) doesn't fit the copy", unsigned(data / 1024));
+        return !g_saved;
+    }
+    if (!g_saved) {
+        copy_bytes(g_initial_data, &duke_data_start, data);
+        g_saved = true;
+        return true;
+    }
+    copy_bytes(&duke_data_start, g_initial_data, data);
+    std::vector<char> zeros(bss); // (copied too, for the same reason)
+    copy_bytes(&duke_bss_start, zeros.data(), bss);
+    return true;
+#elif defined(VIPER_APP_STATIC_NAME)
+    static bool ran = false;
+    const bool first = !ran;
+    ran = true;
+    return first;
+#else
+    return true;
+#endif
+}
+
 // ---- the turn between loop() and the engine ------------------------------------
 
 // The engine thread: hands loop() the turn and waits for it back, then takes
 // this frame's input. When destroy() asks it to stop, it leaves for
-// engine_main() (phase 1: through the game's own shutdown).
+// engine_main() from where it waits; what it allocated and opened is freed
+// after (stop_engine()).
 void yield_frame() {
     pthread_mutex_lock(&g->mutex);
     g->engine_turn = false;
@@ -164,6 +244,7 @@ void yield_frame() {
     const bool stop = g->stop;
     const uint32_t buttons = g->in_buttons;
     g->ticks = g->in_now_ms - g->start_ms;
+    g->clock_reads = 0;
     pthread_mutex_unlock(&g->mutex);
     if (stop) {
         longjmp(g->engine_exit, 1);
@@ -195,13 +276,16 @@ void yield_frame() {
 
 void *engine_main(void *) {
     if (setjmp(g->engine_exit) == 0) {
-        // The game looks for duke3d*.grp in its -game_dir
+        // The game looks for duke3d*.grp in its -game_dir. No sound or music
+        // yet (/ns, /nm): the sound driver is a stub until DESIGN.md's phase 4
         char arg0[] = "duke3d";
         char arg1[] = "-game_dir";
         std::vector<char> dir(g->data_dir.begin(), g->data_dir.end());
         dir.push_back('\0');
-        char *argv[] = {arg0, arg1, dir.data(), nullptr};
-        duke_main(3, argv);
+        char no_sound[] = "/ns";
+        char no_music[] = "/nm";
+        char *argv[] = {arg0, arg1, dir.data(), no_sound, no_music, nullptr};
+        duke_main(5, argv);
     }
     pthread_mutex_lock(&g->mutex);
     g->finished = true;
@@ -209,6 +293,15 @@ void *engine_main(void *) {
     pthread_cond_broadcast(&g->cond);
     pthread_mutex_unlock(&g->mutex);
     return nullptr;
+}
+
+// Frees what the engine allocated and closes what it opened, once it has
+// stopped
+void release_engine() {
+    if (duke_heap_peak() > 0) {
+        viper_log("duke3d: engine heap peak %u KB", unsigned(duke_heap_peak() / 1024));
+    }
+    duke_libc_release();
 }
 
 // Stops the engine, wherever it is
@@ -221,6 +314,7 @@ void stop_engine() {
         pthread_join(g->thread, nullptr);
         g->thread_started = false;
     }
+    release_engine();
 }
 
 void show_frame() {
@@ -279,7 +373,11 @@ void create(void *) {
         show_message("DUKE NUKEM 3D\n\nCopy DUKE3D.GRP into the app's folder:\n" + g->data_dir);
         return;
     }
-    // (Phase 0: untried; phase 1 gets it running)
+    if (!restart_state()) {
+        show_message("DUKE NUKEM 3D\n\nThis simulator can run the game\nonce: restart it to play "
+                     "again\n(or build it with Clang)");
+        return;
+    }
     start_engine();
 }
 
@@ -338,6 +436,7 @@ uint32_t loop(const viper_input_t *now, const viper_input_t *previous) {
     if (finished) {
         pthread_join(g->thread, nullptr);
         g->thread_started = false;
+        release_engine();
         if (g->error.empty()) {
             viper_app_exit();
         } else {
@@ -364,6 +463,29 @@ const viper_app_t app = {
 };
 
 } // namespace
+
+duke3d::Status duke3d::status() {
+    Status s;
+    if (!g) {
+        return s;
+    }
+    s.open = true;
+    s.running = g->state == State::Running && g->thread_started;
+    if (g->state == State::Message) {
+        s.message = g->message;
+    }
+    if (s.running) {
+        // (read while the engine waits for its turn, as it does between
+        // loop()s, so nothing changes under it)
+        s.mode = duke_game_mode();
+        s.demo = duke_game_recstat() == 2;
+        duke_game_level(&s.volume, &s.level);
+    }
+    s.frames = g->frames;
+    s.heap_used = duke_heap_used();
+    s.heap_peak = duke_heap_peak();
+    return s;
+}
 
 // ---- the platform the engine calls (duke_platform.h) ----------------------------
 
@@ -401,7 +523,15 @@ int duke_next_key(int *code, int *down) {
     return 1;
 }
 
-uint32_t duke_ticks_ms(void) { return g ? g->ticks : 0; }
+uint32_t duke_ticks_ms(void) {
+    if (!g) {
+        return 0;
+    }
+    if (++g->clock_reads > kClockReadsPerWait) { // (only the engine thread reads it)
+        yield_frame();                           // waiting on the clock (kClockReadsPerWait)
+    }
+    return g->ticks;
+}
 
 void duke_quit(int code, const char *message) {
     // An error's message (the game's Error()); a plain exit() has none, and

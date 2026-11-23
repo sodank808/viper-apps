@@ -747,7 +747,7 @@ int32_t TCkopen4load(const char  *filename, int32_t readfromGRP) /* Viper: as fi
     
 	if(game_dir[0] != '\0' && !readfromGRP)
 	{
-		sprintf(fullfilename, "%s\\%s", game_dir, filename);
+		sprintf(fullfilename, "%s/%s", game_dir, filename); /* Viper: "/" (was "\\") */
 		if (!SafeFileExists(fullfilename)) // try root
 			sprintf(fullfilename, "%s", filename);
 	}

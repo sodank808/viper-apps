@@ -37,7 +37,7 @@ static int transrev = 0;
 /* ---------------  WALLS RENDERING METHOD (USED TO BE HIGHLY OPTIMIZED ASSEMBLY) ----------------------------*/
 extern int32_t asm1;
 extern intptr_t asm2;
-extern uint8_t *asm3;
+extern intptr_t asm3; /* Viper: as engine.c defines it (was uint8_t *) */
 extern int32_t asm4;
 
 static uint8_t machxbits_al;
@@ -90,9 +90,9 @@ IRAM_ATTR void hlineasm4(int32_t numPixels, int32_t shade, uint32_t i4, uint32_t
 static int32_t rmach_eax;
 static int32_t rmach_ebx;
 static int32_t rmach_ecx;
-static int32_t rmach_edx;
+static intptr_t rmach_edx; /* Viper: 64-bit: the palette, a pointer */
 static int32_t rmach_esi;
-void setuprhlineasm4(int32_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t i5, int32_t i6)
+void setuprhlineasm4(int32_t i1, int32_t i2, int32_t i3, intptr_t i4, int32_t i5, int32_t i6)
 {
     rmach_eax = i1;
     rmach_ebx = i2;
@@ -102,10 +102,12 @@ void setuprhlineasm4(int32_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t i5,
 } 
 
 
-IRAM_ATTR void rhlineasm4(int32_t i1, uint8_t* texture, int32_t i3, uint32_t i4, uint32_t i5, int32_t dest)
+IRAM_ATTR void rhlineasm4(int32_t i1, uint8_t* texture, intptr_t i3, uint32_t i4, uint32_t i5, intptr_t dest)
 {
-    uint32_t ebp = dest - i1;
-    uint32_t rmach6b = ebp-1;
+    /* Viper: 64-bit: i3 (a palette with the texel in its low byte) and dest
+       are pointers, so intptr_t; ebp is only the stepping mask */
+    uint32_t ebp;
+    intptr_t rmach6b = dest - i1 - 1;
     int32_t numPixels;
     
     if (i1 <= 0) return;
@@ -115,7 +117,7 @@ IRAM_ATTR void rhlineasm4(int32_t i1, uint8_t* texture, int32_t i3, uint32_t i4,
 		
 		
 
-	    i3 = ((i3&0xffffff00)|(*texture));
+	    i3 = ((i3&~(intptr_t)0xff)|(*texture)); /* Viper: 64-bit */
 	    i4 -= rmach_eax;
 	    ebp = (((i4+rmach_eax) < i4) ? -1 : 0);
 	    i5 -= rmach_ebx;
@@ -139,9 +141,9 @@ IRAM_ATTR void rhlineasm4(int32_t i1, uint8_t* texture, int32_t i3, uint32_t i4,
 static int32_t rmmach_eax;
 static int32_t rmmach_ebx;
 static int32_t rmmach_ecx;
-static int32_t rmmach_edx;
+static intptr_t rmmach_edx; /* Viper: 64-bit: the palette, a pointer */
 static int32_t setupTileHeight;
-void setuprmhlineasm4(int32_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t tileHeight, int32_t i6)
+void setuprmhlineasm4(int32_t i1, int32_t i2, int32_t i3, intptr_t i4, int32_t tileHeight, int32_t i6)
 {
     rmmach_eax = i1;
     rmmach_ebx = i2;
@@ -152,10 +154,12 @@ void setuprmhlineasm4(int32_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t ti
 
 
 //FCS: ????
-IRAM_ATTR void rmhlineasm4(int32_t i1, intptr_t shade, int32_t colorIndex, int32_t i4, int32_t i5, int32_t dest)
+IRAM_ATTR void rmhlineasm4(int32_t i1, intptr_t shade, intptr_t colorIndex, int32_t i4, int32_t i5, intptr_t dest)
 {
-    uint32_t ebp = dest - i1;
-    uint32_t rmach6b = ebp-1;
+    /* Viper: 64-bit: colorIndex (a palette with the texel in its low byte)
+       and dest are pointers, so intptr_t; ebp is only the stepping mask */
+    uint32_t ebp;
+    intptr_t rmach6b = dest - i1 - 1;
     int32_t numPixels;
     
     if (i1 <= 0)
@@ -166,7 +170,7 @@ IRAM_ATTR void rmhlineasm4(int32_t i1, intptr_t shade, int32_t colorIndex, int32
 
 	
 
-	    colorIndex = ((colorIndex&0xffffff00)|(*((uint8_t *)shade)));
+	    colorIndex = ((colorIndex&~(intptr_t)0xff)|(*((uint8_t *)shade))); /* Viper: 64-bit */
 	    i4 -= rmmach_eax;
 	    ebp = (((i4+rmmach_eax) < i4) ? -1 : 0);
 	    i5 -= rmmach_ebx;
@@ -295,9 +299,9 @@ IRAM_ATTR int32_t tvlineasm1(int32_t i1, uint8_t  * texture, int32_t numPixels, 
 
 
 static uint8_t  tran2shr;
-static uint32_t tran2pal_ebx;
-static uint32_t tran2pal_ecx;
-void setuptvlineasm2(int32_t i1, int32_t i2, int32_t i3)
+static uintptr_t tran2pal_ebx; /* Viper: 64-bit: pointers in intptr_t */
+static uintptr_t tran2pal_ecx;
+void setuptvlineasm2(int32_t i1, intptr_t i2, intptr_t i3)
 {
 	tran2shr = (i1&0x1f);
 	tran2pal_ebx = i2;
@@ -499,12 +503,12 @@ IRAM_ATTR void mvlineasm4(int32_t column, intptr_t framebufferOffset)
 
 
 /* ---------------  SPRITE RENDERING METHOD (USED TO BE HIGHLY OPTIMIZED ASSEMBLY) ----------------------------*/
-static int32_t spal_eax;
+static intptr_t spal_eax; /* Viper: 64-bit: pointers in intptr_t */
 static int32_t smach_eax;
 static int32_t smach2_eax;
 static int32_t smach5_eax;
 static int32_t smach_ecx;
-IRAM_ATTR void setupspritevline(int32_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t i5, int32_t i6)
+IRAM_ATTR void setupspritevline(intptr_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t i5, int32_t i6)
 {
     spal_eax = i1;
     smach_eax = (i5<<16);
@@ -556,12 +560,12 @@ setup:
 }
 
 
-static int32_t mspal_eax;
+static intptr_t mspal_eax; /* Viper: 64-bit: pointers in intptr_t */
 static int32_t msmach_eax;
 static int32_t msmach2_eax;
 static int32_t msmach5_eax;
 static int32_t msmach_ecx;
-IRAM_ATTR void msetupspritevline(int32_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t i5, int32_t i6)
+IRAM_ATTR void msetupspritevline(intptr_t i1, int32_t i2, int32_t i3, int32_t i4, int32_t i5, int32_t i6)
 {
     mspal_eax = i1;
     msmach_eax = (i5<<16);
@@ -721,7 +725,7 @@ static int32_t mmach_asm2;
 void mhline(uint8_t  * texture, int32_t i2, int32_t numPixels, int32_t i4, int32_t i5, uint8_t* dest)
 {
     textureData = texture;
-    mmach_asm3 = asm3;
+    mmach_asm3 = (uint8_t *)asm3; /* Viper: asm3 is intptr_t */
     mmach_asm1 = asm1;
     mmach_asm2 = asm2;
     mhlineskipmodify(i2,numPixels>>16,i5,dest);
@@ -772,7 +776,7 @@ static int32_t tmach_asm2;
 void thline(uint8_t  * i1, int32_t i2, int32_t i3, int32_t i4, int32_t i5, uint8_t * i6)
 {
     tmach_eax = i1;
-    tmach_asm3 = asm3;
+    tmach_asm3 = (uint8_t *)asm3; /* Viper: asm3 is intptr_t */
     tmach_asm1 = asm1;
     tmach_asm2 = asm2;
     thlineskipmodify(asm2,i2,i3,i4,i5,i6);
@@ -848,10 +852,11 @@ extern int32_t fpuasm;
 #define high32(a) ((int)(((__int64)a&(__int64)0xffffffff00000000)>>32))
 
 //FCS: Render RENDER_SLOPPED_CEILING_AND_FLOOR
-void slopevlin(intptr_t i1, uint32_t i2, int32_t i3, int32_t i4, int32_t i5, int32_t i6)
+void slopevlin(intptr_t i1, uint32_t i2, intptr_t i3, int32_t i4, int32_t i5, int32_t i6)
 {
     bitwisef2i c;
     uint32_t ecx,eax,ebx,edx,esi,edi;
+    intptr_t pal; /* Viper: 64-bit: i3 walks slopalookup[], which holds palette pointers */
 //This is so bad to cast asm3 to int then float :( !!!
     float a = (float)(int32_t) asm3 + asm2_f;
     i1 -= slopemach_ecx;
@@ -898,9 +903,9 @@ void slopevlin(intptr_t i1, uint32_t i2, int32_t i3, int32_t i4, int32_t i5, int
 		    edi += eax;
 		    i1 += slopemach_ecx;
 		    edx = ((edx&0xffffff00)|((((uint8_t  *)(ebx+edx))[slopemach_ebx])));
-		    ebx = *((uint32_t*)i3); // register trickery
-		    i3 -= 4;
-		    eax = ((eax&0xffffff00)|(*((uint8_t  *)(ebx+edx))));
+		    pal = *((intptr_t*)i3); // register trickery (Viper: was ebx, 32 bits)
+		    i3 -= sizeof(intptr_t);
+		    eax = ((eax&0xffffff00)|(*((uint8_t  *)(pal+edx))));
 		    ebx = esi;
 
 			if (pixelsAllowed-- > 0)

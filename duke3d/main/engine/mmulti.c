@@ -57,7 +57,7 @@ int itmp = 0; //addfaz router fix STUN
 static char lastpacket[576], inlastpacket = 0;
 static short lastpacketfrom, lastpacketleng;
 
-extern long totalclock;  /* MUST EXTERN 1 ANNOYING VARIABLE FROM GAME */
+extern volatile int32_t totalclock;  /* MUST EXTERN 1 ANNOYING VARIABLE FROM GAME (Viper: as build.h defines it; was long) */
 static long timeoutcount = 60, resendagaincount = 4, lastsendtime[MAXPLAYERS];
 
 extern unsigned short g_bStun;
@@ -574,9 +574,8 @@ void deinit_network_transport(gcomtype *gcom)
 {
 }
 
-void callcommit(void)
-{
-}
+/* Viper: callcommit() is network.c's, which calls nothing without network
+   play (this was a second definition of it) */
 
 #elif (defined PLATFORM_DOS)
 gcomtype *init_network_transport(char **ARGV, int argpos)

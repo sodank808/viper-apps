@@ -105,7 +105,7 @@ void CONFIG_GetSetupFilename( void )
 		FILE *fp = NULL;
 
 	   //Yes
-		sprintf(setupfilename, "%s\\%s", getGameDir(), SETUPFILENAME);
+		sprintf(setupfilename, "%s/%s", getGameDir(), SETUPFILENAME); /* Viper: "/" (was "\\") */
 		SDL_LockDisplay();
 		// let's make sure it's actually there
 		fp = fopen(setupfilename, "r");
@@ -550,7 +550,7 @@ void readsavenames(void)
     short i;
     uint8_t  fn[] = "game_.sav";
     FILE *fil;
-	char  fullpathsavefilename[16];
+	char  fullpathsavefilename[512]; /* Viper: [512] (was [16], which a folder's path overflows) */
 
 
     for (i=0;i<10;i++)
@@ -562,7 +562,7 @@ void readsavenames(void)
 		if(getGameDir()[0] != '\0')
 		{
 			// Yes
-			sprintf(fullpathsavefilename, "%s\\%s", getGameDir(), fn);
+			sprintf(fullpathsavefilename, "%s/%s", getGameDir(), fn); /* Viper: "/" (was "\\") */
 		}
 		else
 		{

@@ -27,7 +27,7 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 #include "duke3d.h"
 
 extern int32_t numenvsnds;
-uint8_t  actor_tog;
+extern uint8_t  actor_tog; /* Viper: defined in game.c (was defined here too) */
 
 void updateinterpolations()  //Stick at beginning of domovethings
 {
@@ -4928,6 +4928,7 @@ void moveexplosions(void)  // STATNUM 5
 void moveeffectors(void)   //STATNUM 3
 {
     int32_t q=0, l, m, x, st, j, *t;
+    int32_t *cascadez; /* Viper: 64-bit (case 21) */
     short i, k, nexti, nextk, p, sh, nextj;
     spritetype *s;
     sectortype *sc;
@@ -6485,24 +6486,25 @@ void moveeffectors(void)   //STATNUM 3
 
                 if( t[0] == 0 ) break;
 
+                /* Viper: 64-bit: the height's address in a pointer (was int32_t l) */
                 if( s->ang == 1536 )
-                    l = (int32_t) &sc->ceilingz;
+                    cascadez = &sc->ceilingz;
                 else
-                    l = (int32_t) &sc->floorz;
+                    cascadez = &sc->floorz;
 
                 if( t[0] == 1 ) //Decide if the s->sectnum should go up or down
                 {
-                    s->zvel = ksgn(s->z-*(int32_t *)l) * (SP<<4);
+                    s->zvel = ksgn(s->z-*cascadez) * (SP<<4);
                     t[0]++;
                 }
 
                 if( sc->extra == 0 )
                 {
-                    *(int32_t *)l += s->zvel;
+                    *cascadez += s->zvel;
 
-                    if(klabs(*(int32_t *)l-s->z) < 1024)
+                    if(klabs(*cascadez-s->z) < 1024)
                     {
-                        *(int32_t *)l = s->z;
+                        *cascadez = s->z;
                         KILLIT(i); //All done
                     }
                 }

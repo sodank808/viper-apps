@@ -32,6 +32,10 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 #include "global.h"
 #include "duke3d.h"
 
+/* Viper: defined here, not in duke3d.h */
+char  *mymembuf;
+char typebuf[41];
+
 #include "duke_attr.h" /* Viper: was esp_attr.h */
 
 #include "duke_sdl.h" /* Viper: was SDL.h */

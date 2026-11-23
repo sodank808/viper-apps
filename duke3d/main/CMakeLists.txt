@@ -18,9 +18,9 @@ set(engine_options
     -w -Wno-error=int-conversion -Wno-error=incompatible-pointer-types
     -Wno-error=implicit-function-declaration -Wno-error=implicit-int
     -Wno-error=return-mismatch
-    # Its headers define variables (display.h, control.h, cvar_defs.h, ...),
-    # which compilers before GCC 10 merged into one (-fcommon)
-    -fcommon)
+    # First in every file: the names' prefix, the C library calls routed to
+    # the app, the tracked malloc() (engine/duke_prefix.h)
+    -include duke_prefix.h)
 # The ESP32 port was written for ESP-IDF 3, where int32_t was int; ESP-IDF 5
 # makes it long (the same size), and the code declares the same function with
 # both. newlib takes int32_t's type from __INT32_TYPE__, so the engine's own
