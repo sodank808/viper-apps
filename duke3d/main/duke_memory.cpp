@@ -215,6 +215,18 @@ extern "C" {
 int duke_memory_init(void) {
     s_heap_list.prev = s_heap_list.next = &s_heap_list;
     s_heap_used = s_heap_peak = 0;
+#ifdef VIPER_APP_STATIC_NAME
+    // The simulator: a 64-bit host's tables (pointers in them) take some
+    // 200 KB more of the arena than a device's, which would leave the tile
+    // cache less than a device has (214 KB, too little once a level's sounds
+    // are cached too). So an arena of its own, that much bigger than the
+    // 2 MB a device borrows: the cache comes out as a device's (375 KB).
+    constexpr size_t kSimArena = (2u << 20) + 200 * 1024;
+    if (void *mem = malloc(kSimArena)) {
+        arena_setup(mem, kSimArena, false);
+        return 1;
+    }
+#endif
     size_t size = 0;
     if (void *lent = viper_memory_scratch(&size); lent && size >= (1u << 20)) {
         arena_setup(lent, size, true);

@@ -103,6 +103,27 @@ void press_and_wait(GamepadState::Button b, int frames) {
     run_frames(frames);
 }
 
+// The loudest sample the audio engine mixes over `frames` frames, pulled as
+// the host's audio device would
+int hear(int frames) {
+    int loudest = 0;
+    int16_t block[2 * 400];
+    for (int i = 0; i < frames; i++) {
+        run_frames(1);
+        viper_sim::audio_pull(block, 400);
+        for (int16_t v : block) {
+            loudest = std::max(loudest, std::abs(static_cast<int>(v)));
+        }
+    }
+    return loudest;
+}
+
+// Whether that's sound: the boards without any are silent throughout
+bool sounds(int loudest) {
+    int16_t probe[2];
+    return !viper_sim::audio_pull(probe, 1) || loudest > 500;
+}
+
 // Holds `buttons` for `frames` frames, then lets go
 void hold(GamepadState buttons, int frames) {
     viper_sim::set_gamepad_state(buttons);
@@ -262,11 +283,16 @@ TEST_CASE("Duke Nukem 3D's buttons play, and it saves and loads",
     CHECK(status().ang == s.ang);
     duke_shot("6_moved");
 
-    // A fires
+    // A fires, and the shot is heard
     const int ammo = status().ammo;
-    hold(pad(B::A), 4);
-    run_frames(30);
+    hear(30); // (what was playing before)
+    viper_sim::set_gamepad_state(pad(B::A));
+    const int shot = hear(4);
+    viper_sim::set_gamepad_state({});
+    const int after = hear(30);
     CHECK(status().ammo < ammo);
+    INFO("loudest " << std::max(shot, after));
+    CHECK(sounds(std::max(shot, after)));
 
     // X jumps: up (z smaller), then down again
     const int32_t floor_z = status().z;

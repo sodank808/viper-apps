@@ -994,7 +994,10 @@ void newgame(uint8_t  vn,uint8_t  ln,uint8_t  sk)
     short i;
 
     if(globalskillsound >= 0)
-        while(Sound[globalskillsound].lock>=200);
+        /* Viper: waits as the other waits do, giving the app its turn: the
+           mixer runs then (audiolib/dsl.c). An empty loop waited on a sound
+           card's interrupt, and on Viper never ends */
+        while(Sound[globalskillsound].lock>=200) _idle();
     globalskillsound = -1;
 
     waitforeverybody();

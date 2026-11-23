@@ -206,7 +206,7 @@ void CONFIG_SetDefaults( void )
    MusicDevice = -1;
    ReverseStereo = 0;
    
-   NumVoices = 32;
+   NumVoices = 8; /* Viper: was 32 (below) */
    NumChannels = 1;
    NumBits = 16;
    MixRate = 11000;
@@ -679,6 +679,10 @@ void CONFIG_ReadSetup( void )
     if (FXDevice != NumSoundCards)
         FXDevice = SoundScape;
     #endif
+    /* Viper: always the one driver (dsl.c). A config can say None: the app's
+       earlier builds, which ran without sound (/ns), saved it so. Turning the
+       sound off is the menu's Sound setting (SoundToggle), not this */
+    FXDevice = SoundScape;
 
    SCRIPT_GetNumber( scripthandle, "Sound Setup", "MusicDevice",&MusicDevice);
 
@@ -704,7 +708,8 @@ void CONFIG_ReadSetup( void )
    SCRIPT_GetNumber( scripthandle, "Sound Setup", "AmbienceToggle",&AmbienceToggle);
    SCRIPT_GetNumber( scripthandle, "Sound Setup", "OpponentSoundToggle",&OpponentSoundToggle);   
    SCRIPT_GetNumber( scripthandle, "Sound Setup", "NumVoices",&NumVoices);
-   NumVoices = 32;
+   NumVoices = 8; /* Viper: 8 voices (was 32): the mixer mixes in doubles,
+                     which the ESP32-S3 does in software */
    SCRIPT_GetNumber( scripthandle, "Sound Setup", "NumChannels",&NumChannels);
    NumChannels = 1;
    SCRIPT_GetNumber( scripthandle, "Sound Setup", "NumBits",&NumBits);

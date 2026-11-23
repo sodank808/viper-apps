@@ -385,6 +385,9 @@ void map_buttons(uint32_t buttons) {
 // engine_main() from where it waits; what it allocated and opened is freed
 // after (stop_engine()).
 void yield_frame() {
+    if (!g->stopping) {
+        duke_sound_fill(); // the mixer, a little ahead of the audio tap
+    }
     pthread_mutex_lock(&g->mutex);
     g->engine_turn = false;
     pthread_cond_broadcast(&g->cond);
@@ -418,16 +421,15 @@ void *engine_main(void *) {
         duke_tables_alloc();
 
         // The game looks for duke3d*.grp in its -game_dir, and keeps its
-        // config and saved games in -save_dir (the data folder). No sound or
-        // music yet (/ns, /nm): the sound driver is a stub until DESIGN.md's
-        // phase 4
+        // config and saved games in -save_dir (the data folder). No music yet
+        // (/nm): DESIGN.md's phase 6
         // (In g, not here: the engine leaves with longjmp(), which would skip
         // these vectors' destructors)
         g->args = {"duke3d", "-game_dir", g->data_dir};
         if (!g->save_dir.empty()) {
             g->args.insert(g->args.end(), {"-save_dir", g->save_dir});
         }
-        g->args.insert(g->args.end(), {"/ns", "/nm"});
+        g->args.insert(g->args.end(), {"/nm"});
         for (std::string &a : g->args) {
             g->argv.push_back(a.data());
         }
@@ -541,6 +543,7 @@ void create(void *) {
     }
     // B opens doors; the game's own Quit closes the app (or holding Select)
     viper_app_handle_back(1);
+    duke_sound_start();
     start_engine();
 }
 
@@ -549,6 +552,7 @@ void destroy() {
         return;
     }
     stop_engine();
+    duke_sound_stop();
     pthread_cond_destroy(&g->cond);
     pthread_mutex_destroy(&g->mutex);
     delete g;

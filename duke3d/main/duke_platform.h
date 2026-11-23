@@ -87,6 +87,16 @@ typedef struct {
 } duke_memory_stats_t;
 void duke_memory_stats(duke_memory_stats_t *stats);
 
+// Sound (audiolib/dsl.c, the mixer's driver): the mixer's next samples,
+// 16-bit mono at duke_sound_rate() (0 until the game starts its sound)
+int duke_sound_render(int16_t *mono, int count);
+unsigned duke_sound_rate(void);
+// The ring the audio tap reads (duke_sound.cpp): set up with the app, filled
+// on the engine's thread each time it hands loop() the turn
+void duke_sound_start(void);
+void duke_sound_stop(void);
+void duke_sound_fill(void);
+
 // The big tables (wall[], sprite[], hittype[], ...), from the arena, zeroed
 // (game/duke_tables.c); after duke_memory_init()
 void duke_tables_alloc(void);
