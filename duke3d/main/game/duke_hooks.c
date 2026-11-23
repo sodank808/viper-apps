@@ -21,3 +21,37 @@ void duke_game_level(int *volume, int *level)
     *volume = ud.volume_number;
     *level = ud.level_number;
 }
+
+int duke_game_menu(void)
+{
+    return current_menu;
+}
+
+int duke_game_menu_choice(void)
+{
+    return probey;
+}
+
+void duke_game_player(duke_player_t *out)
+{
+    struct player_struct *p;
+    memset(out, 0, sizeof(*out));
+    if (ps == NULL || sprite == NULL)
+        return;
+    p = &ps[myconnectindex];
+    out->x = p->posx;
+    out->y = p->posy;
+    out->z = p->posz;
+    out->ang = p->ang;
+    out->horiz = p->horiz + p->horizoff;
+    out->weapon = p->curr_weapon;
+    out->ammo = p->ammo_amount[p->curr_weapon];
+    out->health = p->i >= 0 ? sprite[p->i].extra : 0;
+    out->map = ud.overhead_on;
+}
+
+void duke_game_save_config(void)
+{
+    /* What the game's own Quit does last (ShutDown()), for the app's close */
+    CONFIG_WriteSetup();
+}

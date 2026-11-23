@@ -16,6 +16,14 @@ struct Status {
     bool demo = false;    // a demo is playing
     int volume = 0;       // the episode, from 0
     int level = 0;        // the level, from 0
+    int menu = 0;         // the menu that's open (menues.c's current_menu)
+    int choice = 0;       // its highlighted item, from 0
+    int32_t x = 0, y = 0, z = 0; // the player, playing: where,
+    int ang = 0, horiz = 0;      // which way it faces and looks,
+    int weapon = 0, ammo = 0;    // what it holds,
+    int health = 0;
+    int map = 0;          // and whether the map shows
+    std::string save_dir; // where the config and saved games go
     uint32_t frames = 0;  // frames shown
     size_t heap_used = 0; // the engine's memory
     size_t heap_peak = 0;

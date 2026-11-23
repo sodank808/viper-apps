@@ -151,15 +151,11 @@ void cmenu(short cm)
 }
 
 
+/* Viper: writes nothing. The game wrote the save menu's screenshot to
+   duke3d.tmp in the working directory, which nothing here reads back (a DOS
+   leftover), and a device has no working directory to write to */
 void savetemp(char  *fn,uint8_t* daptr,int32_t dasiz)
 {
-    int fp;
-
-    fp = open(fn,O_WRONLY|O_CREAT|O_TRUNC|O_BINARY,S_IRUSR|S_IWUSR|S_IRGRP|S_IWGRP);
-
-    write(fp,(uint8_t  *)daptr,dasiz);
-
-    close(fp);
 }
 
 void getangplayers(short snum)
@@ -189,7 +185,7 @@ int loadpheader(uint8_t  spot,int32 *vn,int32 *ln,int32 *psk,int32 *nump)
 
          fn[4] = spot+'0';
 
-     if ((fil = TCkopen4load(fn,0)) == -1) return(-1);
+     if ((fil = kopen4save(fn)) == -1) return(-1); /* Viper: the save folder */
 
      tiles[MAXTILES-3].lock = 255;
 
@@ -253,7 +249,7 @@ int loadplayer(int8_t spot)
         fn[4] = spot + '0';
      }
 
-     if ((fil = TCkopen4load(fnptr,0)) == -1) return(-1);
+     if ((fil = kopen4save(fnptr)) == -1) return(-1); /* Viper: the save folder */
 
 	 if(ud.recstat != 2)
 		ready2send = 0;
@@ -594,17 +590,8 @@ int saveplayer(int8_t spot)
      }
 
 
-	// Are we loading a TC?
-	if(getGameDir()[0] != '\0')
-	{
-		// Yes
-		sprintf(fullpathsavefilename, "%s/%s", getGameDir(), fnptr); /* Viper: "/" (was "\\") */
-	}
-	else
-	{
-		// No 
-		sprintf(fullpathsavefilename, "%s", fnptr);
-	}
+	/* Viper: saves are in the save folder (the app's data folder) */
+	savefilepath(fullpathsavefilename, sizeof(fullpathsavefilename), fnptr);
 
      if ((fil = fopen(fullpathsavefilename,"wb")) == 0) return(-1);
 
@@ -617,7 +604,18 @@ int saveplayer(int8_t spot)
          dfwrite(&ud.volume_number,sizeof(ud.volume_number),1,fil);
      dfwrite(&ud.level_number,sizeof(ud.level_number),1,fil);
          dfwrite(&ud.player_skill,sizeof(ud.player_skill),1,fil);
-     dfwrite(tiles[MAXTILES-1].data,160,100,fil);
+     /* Viper: the thumbnail (captured when the save menu opened) can have been
+        purged from the cache by now, as a small cache does: a blank one then */
+     if (tiles[MAXTILES-1].data != NULL)
+         dfwrite(tiles[MAXTILES-1].data,160,100,fil);
+     else
+     {
+         uint8_t *blank = (uint8_t *)calloc(160, 100);
+         if (blank == NULL)
+             Error(EXIT_FAILURE, "Out of memory saving a game\n");
+         dfwrite(blank,160,100,fil);
+         free(blank);
+     }
 
          dfwrite(&numwalls,2,1,fil);
      dfwrite(&wall[0],sizeof(walltype),MAXWALLS,fil);
@@ -3425,8 +3423,10 @@ else
                         {
                             KB_FlushKeyboardQueue();
                             current_menu = (360+x);
-                            ud.savegame[x][0] = 0;
-                            inputloc = 0;
+                            /* Viper: a name to start with ("E1L1"), as there's no
+                               keyboard to type one: Enter (A) saves it (was empty) */
+                            sprintf(&ud.savegame[x][0], "E%dL%d", ud.volume_number+1, ud.level_number+1);
+                            inputloc = strlen(&ud.savegame[x][0]);
                         }
                     }
                     break;

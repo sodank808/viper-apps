@@ -1,6 +1,6 @@
 # Duke Nukem 3D
 
-Status: work in progress. It runs on a device (a Viper Proto1) and in the simulator, from its title screens to the menu and into E1L1, without sound and with only the menu keys mapped. Current as of 2026-11-22.
+Status: work in progress. It plays on a device (a Viper Proto1) and in the simulator, with every control on the buttons and saved games in the data folder, but without sound. Current as of 2026-11-22.
 
 Duke Nukem 3D as an ELF app: the Build engine and the game from [Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D), by way of [jkirsons' ESP32 port](https://github.com/jkirsons/Duke3D), with Viper's platform in place of SDL. It's meant to play the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5).
 
@@ -9,6 +9,24 @@ Duke Nukem 3D as an ELF app: the Build engine and the game from [Chocolate Duke3
 ## The game's data
 
 3D Realms released the code, not the game's data. Copy a `DUKE3D.GRP` into the app's folder on the device (`apps/app.viper.duke3d/`), with the demos (`DEMO1.DMO`, ...) where the release has them as files of their own, as the shareware does; without a GRP, the app says where it goes. The shareware may be shared unmodified, but it isn't in this repo. Its `3dduke13.zip` holds `DN3DSW13.SHR`, a zip itself, which holds `DUKE3D.GRP` and the demos. Those demos are version 0, which the game doesn't play (it takes 27, 28, 29 and 119 for 1.3D), so after its title screens it opens the main menu where it would play the first demo.
+
+## Playing
+
+| Button | Playing | With Select | In the menus |
+| --- | --- | --- | --- |
+| D-pad up / down | Move | Look up / down | Choose |
+| D-pad left / right | Turn | Inventory: previous / next item | Choose, change a setting |
+| A | Fire | Use the inventory's item | Select; "yes" |
+| B | Open, use | Quick kick | Back; "no" |
+| X | Jump | Next weapon | |
+| Y | Crouch | Previous weapon | |
+| L / R | Strafe | L: center the view | |
+| Start | Menu | | Back |
+| Select, tapped | The map (taps go through its two views and back) | | |
+
+Select is a chord, not a button to hold: press it with the other button, briefly. The OS closes an app when Select is held for 0.8 s (as it closes any app), and Select with R is the OS's screenshot. Autorun is on.
+
+Saved games and the config are in the app's data folder (`data/app.viper.duke3d/` on fatfs or the SD card). A new save is named for its level ("E1L1"), so A saves it at once; there's no keyboard to type a name. The app takes B for the game (`viper_app_handle_back(1)`), so it closes from the game's own Quit, or by holding Select; either way the game writes its config first.
 
 ## Layout
 
@@ -59,7 +77,7 @@ The simulator compiles the app for a 64-bit host, and the code kept pointers in 
 VIPER_SIM_DUKE3D_GRP=/path/to/DUKE3D.GRP ./build-sim/tests/viper_sim_app_boot_tests "[duke3d]"
 ```
 
-(or put it at `duke3d/assets/DUKE3D.GRP`, which git ignores). The demos beside the GRP (`DEMO1.DMO`, ...) are installed with it. It opens the game three times: each time it waits for the title screens to give way to the main menu, starts E1L1 from it and walks, then closes the app, and checks that nothing grows between launches. A second test opens the app without a GRP and checks the message. `VIPER_SIM_DUKE3D_SHOTS=<dir>` saves its screens.
+(or put it at `duke3d/assets/DUKE3D.GRP`, which git ignores). The demos beside the GRP (`DEMO1.DMO`, ...) are installed with it. One test opens the game three times: each time it waits for the title screens to give way to the main menu, starts E1L1 from it and walks, then closes the app, and checks that nothing grows between launches. Another plays: it checks each button (walking, turning, strafing, firing, jumping, the map, looking up and centering the view), saves, walks on, loads the save, and loads it again after closing and reopening the app. A third opens the app without a GRP and checks the message. `VIPER_SIM_DUKE3D_SHOTS=<dir>` saves its screens.
 
 ## License
 
@@ -72,6 +90,6 @@ VIPER_SIM_DUKE3D_GRP=/path/to/DUKE3D.GRP ./build-sim/tests/viper_sim_app_boot_te
 
 ## On a device
 
-On a Viper Proto1 (firmware 30c765d9) it loads in 830 ms, opens the main menu, starts E1L1 in about 7 seconds and walks, while the OS's loop runs 24 to 25 frames a second; 1.4 MB of PSRAM stays free. Closing it frees everything but one 58-byte allocation the loader reports and frees: the engine thread's bookkeeping, as far as can be told (the firmware doesn't export `pthread_attr_destroy()`).
+On a Viper Proto1 (firmware 30c765d9 and 4ca737da) it loads in 830 ms, opens the main menu, starts E1L1 in about 7 seconds, and walks, turns, jumps, fires, saves and loads, while the OS's loop runs 24 to 25 frames a second; 1.4 MB of PSRAM stays free. Closing it frees everything but one 58-byte allocation the loader reports and frees: the engine thread's bookkeeping, as far as can be told (the firmware doesn't export `pthread_attr_destroy()`).
 
-Not yet: sound and music, the full button mapping, saves in the data folder (the config is written to the working directory), and the engine's own frame rate (DESIGN.md's phases 3 to 6).
+Not yet: sound and music, and the engine's own frame rate (DESIGN.md's phases 4 to 6). Boards without X and Y can't jump or crouch yet (Wolfenstein 3D's double presses would do).

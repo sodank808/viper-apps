@@ -45,6 +45,25 @@ int duke_main(int argc, char **argv);
 int duke_game_mode(void);
 int duke_game_recstat(void);
 void duke_game_level(int *volume, int *level);
+// The menu that's open (menues.c's current_menu): 360 to 369 type a saved
+// game's name
+int duke_game_menu(void);
+// The menu's highlighted item, from 0 (probey)
+int duke_game_menu_choice(void);
+// The player, for the tests: where and which way it is, what it holds
+typedef struct {
+    int32_t x, y, z; // posx, posy, posz
+    int ang;         // 0 to 2047
+    int horiz;       // where it looks, up and down (horiz + horizoff)
+    int weapon;      // curr_weapon (1 is the pistol)
+    int ammo;        // for that weapon
+    int health;
+    int map; // ud.overhead_on: the map is showing
+} duke_player_t;
+void duke_game_player(duke_player_t *out);
+// Writes the config (settings changed in the menus), as the game's Quit does;
+// the app calls it on the engine's thread when it closes
+void duke_game_save_config(void);
 
 // The engine's memory (duke_memory.cpp): an arena over the firmware's
 // scratch loan, with the heap behind it. duke_memory_init() sets it up before

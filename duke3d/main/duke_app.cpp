@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -98,7 +99,10 @@ struct KeyEvent {
 
 struct Duke {
     State state = State::Running;
-    std::string data_dir; // the folder with the GRP
+    std::string data_dir;          // the folder with the GRP
+    std::string save_dir;          // the app's data folder: the config and saved games
+    std::vector<std::string> args; // the game's command line (engine_main())
+    std::vector<char *> argv;
     std::string message;
     bool message_drawn = false;
 
@@ -110,6 +114,7 @@ struct Duke {
     bool engine_turn = true; // the engine is running (it starts so)
     bool stop = false;       // destroy() asks the engine to stop
     bool finished = false;   // the engine thread has returned
+    bool stopping = false;   // the engine is leaving because of stop
     jmp_buf engine_exit;     // where duke_quit() goes
     std::string error;       // what the engine quit with
 
@@ -120,7 +125,16 @@ struct Duke {
     // The engine's, while it runs
     uint32_t start_ms = 0;
     uint32_t ticks = 0;
-    uint32_t buttons = 0;     // as of the last frame the engine saw
+    uint32_t buttons = 0; // as of the last frame the engine saw
+    // What each button's press sent (kButtons' order), to let go of the same
+    // keys when it's released
+    int pressed[12][2] = {};
+    // Select: when it went down, and whether another button was pressed with
+    // it (a chord), or it was a tap of its own (the map)
+    uint32_t select_down_ms = 0;
+    bool select_chorded = false;
+    // Keys a tap sent, let go of in the next frame
+    std::vector<int> tapped;
     uint32_t clock_reads = 0; // this turn (kClockReadsPerWait)
     std::vector<KeyEvent> keys;
     size_t key_read = 0;
@@ -230,6 +244,142 @@ bool restart_state() {
 
 // ---- the turn between loop() and the engine ------------------------------------
 
+// ---- the buttons, as keys ---------------------------------------------------------
+
+// DOS scan codes the game's default bindings use (game/_functio.h): the
+// buttons press and release these, as a keyboard would (engine/display.c)
+enum Key : int {
+    kEsc = 0x01,
+    kTab = 0x0F,
+    kY = 0x15,
+    kLBracket = 0x1A,
+    kRBracket = 0x1B,
+    kEnter = 0x1C,
+    kLCtrl = 0x1D,
+    kKeyA = 0x1E,
+    kSemicolon = 0x27,
+    kQuote = 0x28,
+    kKeyZ = 0x2C,
+    kKeyC = 0x2E,
+    kN = 0x31,
+    kComma = 0x33,
+    kPeriod = 0x34,
+    kSpace = 0x39,
+    kKpad5 = 0x4C,
+    kUp = 0xE048,
+    kPgUp = 0xE049,
+    kLeft = 0xE04B,
+    kRight = 0xE04D,
+    kDown = 0xE050,
+    kPgDn = 0xE051,
+};
+
+// How long Select may be down and still be a tap (the map). The OS closes
+// the app when it's held for 0.8 s, so Select is never a modifier to hold:
+// a chord is Select and another button pressed together, briefly.
+constexpr uint32_t kSelectTapMs = 500;
+
+// What each button sends: playing, playing with Select down, in a menu, and
+// typing a saved game's name. Up to two keys a press
+struct ButtonKeys {
+    uint32_t button;
+    int play[2];
+    int chord[2];
+    int menu[2];
+    int typing[2];
+};
+constexpr ButtonKeys kButtons[] = {
+    // Move; with Select, look up and down
+    {VIPER_BUTTON_UP, {kUp, 0}, {kPgUp, 0}, {kUp, 0}, {0, 0}},
+    {VIPER_BUTTON_DOWN, {kDown, 0}, {kPgDn, 0}, {kDown, 0}, {0, 0}},
+    // Turn; with Select, the inventory's previous and next item
+    {VIPER_BUTTON_LEFT, {kLeft, 0}, {kLBracket, 0}, {kLeft, 0}, {0, 0}},
+    {VIPER_BUTTON_RIGHT, {kRight, 0}, {kRBracket, 0}, {kRight, 0}, {0, 0}},
+    // Fire; with Select, use the inventory's item; in a menu choose, and
+    // answer yes; naming a saved game, save it
+    {VIPER_BUTTON_A, {kLCtrl, 0}, {kEnter, 0}, {kEnter, kY}, {kEnter, 0}},
+    // Open; with Select, the quick kick; in a menu go back, and answer no
+    {VIPER_BUTTON_B, {kSpace, 0}, {kKeyC, 0}, {kEsc, kN}, {kEsc, 0}},
+    // Jump; with Select, the next weapon
+    {VIPER_BUTTON_X, {kKeyA, 0}, {kQuote, 0}, {0, 0}, {0, 0}},
+    // Crouch; with Select, the previous weapon
+    {VIPER_BUTTON_Y, {kKeyZ, 0}, {kSemicolon, 0}, {0, 0}, {0, 0}},
+    // Strafe; with Select (L only: Select and R is the OS's screenshot),
+    // center the view
+    {VIPER_BUTTON_L, {kComma, 0}, {kKpad5, 0}, {0, 0}, {0, 0}},
+    {VIPER_BUTTON_R, {kPeriod, 0}, {0, 0}, {0, 0}, {0, 0}},
+    // The menu
+    {VIPER_BUTTON_START, {kEsc, 0}, {kEsc, 0}, {kEsc, 0}, {kEsc, 0}},
+};
+static_assert(std::size(kButtons) <= 12, "Duke::pressed has room for each");
+
+// The game's modes (game/duke3d.h)
+constexpr int kModeMenu = 1;
+constexpr int kModeGame = 4;
+constexpr int kModeType = 16;
+
+// This frame's buttons as key presses and releases, for the engine's next
+// _handle_events(): what a press sends depends on what the game is doing
+// when it's pressed, and its release lets go of the same keys
+void map_buttons(uint32_t buttons) {
+    if (g->key_read >= g->keys.size()) {
+        g->keys.clear();
+        g->key_read = 0;
+    }
+    // Taps last a frame
+    for (int key : g->tapped) {
+        g->keys.push_back({key, false});
+    }
+    g->tapped.clear();
+
+    const int mode = duke_game_mode();
+    const int menu_open = duke_game_menu();
+    const bool typing =
+        (mode & kModeType) || ((mode & kModeMenu) && menu_open >= 360 && menu_open <= 369);
+    const bool in_menu = (mode & kModeMenu) || !(mode & kModeGame);
+    const bool select = buttons & VIPER_BUTTON_SELECT;
+    const bool select_before = g->buttons & VIPER_BUTTON_SELECT;
+
+    if (select && !select_before) {
+        g->select_down_ms = g->ticks;
+        g->select_chorded = false;
+    }
+
+    int i = 0;
+    for (const ButtonKeys &b : kButtons) {
+        const bool now = buttons & b.button;
+        const bool before = g->buttons & b.button;
+        if (now && !before) {
+            const int *keys = typing ? b.typing : in_menu ? b.menu : select ? b.chord : b.play;
+            if (select && !in_menu) {
+                g->select_chorded = true;
+            }
+            for (int k = 0; k < 2; k++) {
+                g->pressed[i][k] = keys[k];
+                if (keys[k]) {
+                    g->keys.push_back({keys[k], true});
+                }
+            }
+        } else if (!now && before) {
+            for (int k = 0; k < 2; k++) {
+                if (g->pressed[i][k]) {
+                    g->keys.push_back({g->pressed[i][k], false});
+                    g->pressed[i][k] = 0;
+                }
+            }
+        }
+        i++;
+    }
+
+    // Select let go soon, on its own, playing: the map
+    if (!select && select_before && !g->select_chorded && !in_menu &&
+        g->ticks - g->select_down_ms <= kSelectTapMs) {
+        g->keys.push_back({kTab, true});
+        g->tapped.push_back(kTab);
+    }
+    g->buttons = buttons;
+}
+
 // The engine thread: hands loop() the turn and waits for it back, then takes
 // this frame's input. When destroy() asks it to stop, it leaves for
 // engine_main() from where it waits; what it allocated and opened is freed
@@ -247,31 +397,16 @@ void yield_frame() {
     g->clock_reads = 0;
     pthread_mutex_unlock(&g->mutex);
     if (stop) {
+        // Closing: keep the settings as the game's Quit would, then leave
+        // from here (once: writing the config doesn't come back here)
+        if (!g->stopping) {
+            g->stopping = true;
+            duke_game_save_config();
+        }
         longjmp(g->engine_exit, 1);
     }
 
-    // Each button's press and release as a key (phase 3 maps them all)
-    struct Map {
-        uint32_t button;
-        int code;
-    };
-    static const Map kMap[] = {
-        {VIPER_BUTTON_UP, 0xE048},    {VIPER_BUTTON_DOWN, 0xE050}, {VIPER_BUTTON_LEFT, 0xE04B},
-        {VIPER_BUTTON_RIGHT, 0xE04D}, {VIPER_BUTTON_A, 0x1C},      {VIPER_BUTTON_B, 0x01},
-        {VIPER_BUTTON_START, 0x01},
-    };
-    if (g->key_read >= g->keys.size()) {
-        g->keys.clear();
-        g->key_read = 0;
-    }
-    for (const Map &m : kMap) {
-        const bool now = buttons & m.button;
-        const bool before = g->buttons & m.button;
-        if (now != before) {
-            g->keys.push_back({m.code, now});
-        }
-    }
-    g->buttons = buttons;
+    map_buttons(buttons);
 }
 
 void *engine_main(void *) {
@@ -282,16 +417,22 @@ void *engine_main(void *) {
         }
         duke_tables_alloc();
 
-        // The game looks for duke3d*.grp in its -game_dir. No sound or music
-        // yet (/ns, /nm): the sound driver is a stub until DESIGN.md's phase 4
-        char arg0[] = "duke3d";
-        char arg1[] = "-game_dir";
-        std::vector<char> dir(g->data_dir.begin(), g->data_dir.end());
-        dir.push_back('\0');
-        char no_sound[] = "/ns";
-        char no_music[] = "/nm";
-        char *argv[] = {arg0, arg1, dir.data(), no_sound, no_music, nullptr};
-        duke_main(5, argv);
+        // The game looks for duke3d*.grp in its -game_dir, and keeps its
+        // config and saved games in -save_dir (the data folder). No sound or
+        // music yet (/ns, /nm): the sound driver is a stub until DESIGN.md's
+        // phase 4
+        // (In g, not here: the engine leaves with longjmp(), which would skip
+        // these vectors' destructors)
+        g->args = {"duke3d", "-game_dir", g->data_dir};
+        if (!g->save_dir.empty()) {
+            g->args.insert(g->args.end(), {"-save_dir", g->save_dir});
+        }
+        g->args.insert(g->args.end(), {"/ns", "/nm"});
+        for (std::string &a : g->args) {
+            g->argv.push_back(a.data());
+        }
+        g->argv.push_back(nullptr);
+        duke_main(static_cast<int>(g->args.size()), g->argv.data());
     }
     pthread_mutex_lock(&g->mutex);
     g->finished = true;
@@ -339,6 +480,16 @@ void show_frame() {
 
 // ---- the app --------------------------------------------------------------------
 
+// Makes `path` and the folders it's in. (A loop over the characters:
+// std::string::find() calls memchr(), which older firmware doesn't export.)
+void make_dirs(const std::string &path) {
+    for (size_t i = 1; i <= path.size(); i++) {
+        if (i == path.size() || path[i] == '/') {
+            mkdir(path.substr(0, i).c_str(), 0755);
+        }
+    }
+}
+
 // Whether `dir` has a duke3d*.grp (as the game looks for it, in any case)
 bool has_grp(const std::string &dir) {
     DIR *d = opendir(dir.c_str());
@@ -373,6 +524,10 @@ void create(void *) {
     pthread_mutex_init(&g->mutex, nullptr);
     pthread_cond_init(&g->cond, nullptr);
     g->data_dir = viper_app_path() ? viper_app_path() : ".";
+    if (viper_data_path()) {
+        g->save_dir = viper_data_path();
+        make_dirs(g->save_dir);
+    }
 
     if (!has_grp(g->data_dir)) {
         viper_log("duke3d: no GRP in %s", g->data_dir.c_str());
@@ -384,6 +539,8 @@ void create(void *) {
                      "again\n(or build it with Clang)");
         return;
     }
+    // B opens doors; the game's own Quit closes the app (or holding Select)
+    viper_app_handle_back(1);
     start_engine();
 }
 
@@ -486,7 +643,21 @@ duke3d::Status duke3d::status() {
         s.mode = duke_game_mode();
         s.demo = duke_game_recstat() == 2;
         duke_game_level(&s.volume, &s.level);
+        s.menu = duke_game_menu();
+        s.choice = duke_game_menu_choice();
+        duke_player_t pl;
+        duke_game_player(&pl);
+        s.x = pl.x;
+        s.y = pl.y;
+        s.z = pl.z;
+        s.ang = pl.ang;
+        s.horiz = pl.horiz;
+        s.weapon = pl.weapon;
+        s.ammo = pl.ammo;
+        s.health = pl.health;
+        s.map = pl.map;
     }
+    s.save_dir = g->save_dir;
     s.frames = g->frames;
     s.heap_used = duke_heap_used();
     s.heap_peak = duke_heap_peak();

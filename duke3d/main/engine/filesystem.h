@@ -39,6 +39,11 @@ int      getGRPcrc32(int grpID);
 
 char*    getGameDir(void);
 void     setGameDir(char* gameDir);
+/* Viper: the save folder (config, saved games), and paths and files in it */
+void     setSaveDir(char* saveDir);
+char*    getSaveDir(void);
+void     savefilepath(char *path, int32_t size, const char *name);
+int32_t  kopen4save(const char *name);
 
 int32_t  TCkopen4load(const char  *filename, int32_t readfromGRP);
 

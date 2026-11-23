@@ -773,6 +773,35 @@ char*  getGameDir(void){
     return game_dir;
 }
 
+/* Viper: where the config and saved games go (-save_dir: the app's data
+   folder), apart from the game's own folder, which has the GRP */
+static char save_dir[512];
+
+void   setSaveDir(char* saveDir){
+    if (saveDir == NULL)
+        return;
+    strncpy(save_dir,saveDir,sizeof(save_dir)-1);
+}
+
+char*  getSaveDir(void){
+    return save_dir[0] != '\0' ? save_dir : game_dir;
+}
+
+/* Viper: name's path in the save folder */
+void   savefilepath(char *path, int32_t size, const char *name){
+    if (getSaveDir()[0] != '\0')
+        snprintf(path, size, "%s/%s", getSaveDir(), name);
+    else
+        snprintf(path, size, "%s", name);
+}
+
+/* Viper: opens name in the save folder, as kopen4load() does */
+int32_t kopen4save(const char *name){
+    char path[512];
+    savefilepath(path, sizeof(path), name);
+    return kopen4load(path, 0);
+}
+
 int      getGRPcrc32(int grpID){
     
     return grpSet.archives[grpID].crc32;

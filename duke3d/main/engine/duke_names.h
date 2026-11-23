@@ -763,6 +763,7 @@
 #define genspriteremaps duke3d_genspriteremaps
 #define getGRPcrc32 duke3d_getGRPcrc32
 #define getGameDir duke3d_getGameDir
+#define getSaveDir duke3d_getSaveDir
 #define get_framebuffer duke3d_get_framebuffer
 #define getangle duke3d_getangle
 #define getangplayers duke3d_getangplayers
@@ -901,6 +902,7 @@
 #define killit_flag duke3d_killit_flag
 #define klseek duke3d_klseek
 #define kopen4load duke3d_kopen4load
+#define kopen4save duke3d_kopen4save
 #define krand duke3d_krand
 #define kread duke3d_kread
 #define kread16 duke3d_kread16
@@ -1215,6 +1217,7 @@
 #define s_buffer1 duke3d_s_buffer1
 #define sampletimer duke3d_sampletimer
 #define saveboard duke3d_saveboard
+#define savefilepath duke3d_savefilepath
 #define saveplayer duke3d_saveplayer
 #define savetemp duke3d_savetemp
 #define sbar duke3d_sbar
@@ -1242,6 +1245,7 @@
 #define sendscore duke3d_sendscore
 #define setBytesPerLine duke3d_setBytesPerLine
 #define setGameDir duke3d_setGameDir
+#define setSaveDir duke3d_setSaveDir
 #define setanimation duke3d_setanimation
 #define setaspect duke3d_setaspect
 #define setbrightness duke3d_setbrightness

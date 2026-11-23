@@ -3429,7 +3429,10 @@ IRAM_ATTR void displayrooms(short snum,int32_t smoothratio)
         if(screencapt == 1)
         {
             setviewback();
-            tiles[MAXTILES-1].lock = 1;
+            /* Viper: kept locked (was 1, purgeable): the save menu draws it and
+               saveplayer() writes it, and a cache as small as a device's reused
+               it meanwhile. One 16 KB tile, reused by the next save */
+            tiles[MAXTILES-1].lock = 200;
             screencapt = 0;
         }
         else if( ( ud.screen_tilting && p->rotscrnang) || ud.detail==0 )
@@ -7188,6 +7191,13 @@ void checkcommandline(int argc,char  **argv)
                 continue;
             }
 
+            /* Viper: the save folder, read at the top of duke_main() */
+            if (stricmp(c, "-save_dir") == 0)
+            {
+                i += 2;
+                continue;
+            }
+
             if (stricmp(c, "-stun") == 0)
             {
 				g_bStun = 1;
@@ -8175,6 +8185,8 @@ int duke_main(int argc,char  **argv)
     for (i = 1; i + 1 < argc; i++)
         if (stricmp(argv[i], "-game_dir") == 0)
             setGameDir(argv[i + 1]);
+        else if (stricmp(argv[i], "-save_dir") == 0) /* Viper: config and saves */
+            setSaveDir(argv[i + 1]);
 
 	// FIX_00033: Fake multi and AI are now fully working
 	ud.multimode = 1;  // xduke: must be done before checkcommandline or that will prevent Fakeplayer and AI

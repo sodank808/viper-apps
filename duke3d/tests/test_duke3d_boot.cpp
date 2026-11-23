@@ -10,6 +10,7 @@
 
 #include "boot_test_util.hpp"
 
+#include "app_storage.hpp"
 #include "duke_app.h"
 #include "elf_app.hpp"
 #include "paths.hpp"
@@ -102,6 +103,74 @@ void press_and_wait(GamepadState::Button b, int frames) {
     run_frames(frames);
 }
 
+// Holds `buttons` for `frames` frames, then lets go
+void hold(GamepadState buttons, int frames) {
+    viper_sim::set_gamepad_state(buttons);
+    run_frames(frames);
+    viper_sim::set_gamepad_state({});
+    run_frames(2);
+}
+
+GamepadState both(GamepadState::Button a, GamepadState::Button b) {
+    GamepadState s = pad(a);
+    s.buttons |= pad(b).buttons;
+    return s;
+}
+
+// Opens the app and waits for the title screens to give way to the main menu.
+// (The shareware's demos are a version the game doesn't play, so it shows
+// the menu where it would play the first: README.md.)
+void open_to_menu() {
+    REQUIRE(System::get().launch_app(kBundle));
+    REQUIRE(run_until([] { return status().frames > 0 || !status().message.empty(); }, 60s));
+    INFO(status().message);
+    REQUIRE(status().running);
+    duke_shot("1_start");
+    const bool menu = run_until([] { return (status().mode & kModeMenu) != 0; }, 120s);
+    INFO("mode " << status().mode << ", frames " << status().frames << ", " << status().message);
+    REQUIRE(menu);
+    CHECK(status().frames > 100);
+    run_frames(30);
+}
+
+// Playing, with no menu open
+bool playing() {
+    const auto s = status();
+    return (s.mode & kModeGame) && !(s.mode & kModeMenu) && !s.demo;
+}
+
+// From the main menu: New Game, the episode and the skill
+void start_e1l1() {
+    using B = GamepadState::Button;
+    duke_shot("2_menu");
+    press_and_wait(B::A, 30); // New Game
+    duke_shot("3_episode");
+    press_and_wait(B::A, 30); // the shareware's one episode
+    duke_shot("4_skill");
+    press(pad(B::A)); // the skill the menu offers
+    REQUIRE(run_until(playing, 60s));
+    CHECK(status().volume == 0);
+    CHECK(status().level == 0);
+    run_frames(60);
+}
+
+// Moves the open menu's highlight down to item `choice`
+void choose(int choice) {
+    for (int i = 0; i < 12 && status().choice != choice; i++) {
+        press_and_wait(GamepadState::Button::DOWN, 10);
+    }
+    REQUIRE(status().choice == choice);
+}
+
+// Closes the app as the OS does when Select is held, wherever the engine is
+void close_app() {
+    viper_sim::set_gamepad_state(pad(GamepadState::Button::SELECT));
+    REQUIRE(run_until([] { return !app_running(); }, 10s));
+    viper_sim::set_gamepad_state({});
+    run_frames(10);
+    CHECK(status().open == false);
+}
+
 } // namespace
 
 TEST_CASE("Duke Nukem 3D without a GRP says where it goes and closes", "[boot][apps][duke3d]") {
@@ -140,38 +209,8 @@ TEST_CASE("Duke Nukem 3D runs its title screens and starts E1L1",
         if (round == 1) {
             before = viper_sim::snapshot_resources();
         }
-        REQUIRE(System::get().launch_app(kBundle));
-        REQUIRE(run_until([] { return status().frames > 0 || !status().message.empty(); }, 60s));
-        INFO(status().message);
-        REQUIRE(status().running);
-        duke_shot("1_start");
-
-        // The title screens go by on their own, to the main menu. (The
-        // shareware's demos are a version the game doesn't play, so it shows
-        // the menu where it would play the first: README.md.)
-        const bool menu = run_until([] { return (status().mode & kModeMenu) != 0; }, 120s);
-        INFO("mode " << status().mode << ", frames " << status().frames << ", "
-                     << status().message);
-        REQUIRE(menu);
-        CHECK(status().frames > 100);
-        run_frames(30);
-        duke_shot("2_menu");
-
-        // New Game, the episode and the skill
-        press_and_wait(B::A, 30); // New Game
-        duke_shot("3_episode");
-        press_and_wait(B::A, 30); // the shareware's one episode
-        duke_shot("4_skill");
-        press(pad(B::A)); // the skill the menu offers
-        REQUIRE(run_until(
-            [] {
-                const auto s = status();
-                return (s.mode & kModeGame) && !(s.mode & kModeMenu) && !s.demo;
-            },
-            60s));
-        CHECK(status().volume == 0);
-        CHECK(status().level == 0);
-        run_frames(60);
+        open_to_menu();
+        start_e1l1();
         duke_shot("5_e1l1");
 
         // Walking changes the view
@@ -183,12 +222,7 @@ TEST_CASE("Duke Nukem 3D runs its title screens and starts E1L1",
         INFO("heap peak " << status().heap_peak / 1024 << " KB");
         CHECK(status().heap_peak > 0);
 
-        // Holding Select closes the app, wherever the engine is
-        viper_sim::set_gamepad_state(pad(B::SELECT));
-        REQUIRE(run_until([] { return !app_running(); }, 10s));
-        viper_sim::set_gamepad_state({});
-        run_frames(10);
-        CHECK(status().open == false);
+        close_app();
     }
     // Nothing grows. (Something the install's rescan showed can go away
     // meanwhile, so fewer LVGL objects is fine.)
@@ -197,4 +231,124 @@ TEST_CASE("Duke Nukem 3D runs its title screens and starts E1L1",
     CHECK(d.lv_timers <= 0);
     CHECK(d.heap_bytes <= 1024);
     CHECK(d.psram_bytes + d.internal_bytes <= 0);
+}
+
+TEST_CASE("Duke Nukem 3D's buttons play, and it saves and loads",
+          "[boot][apps][duke3d][duke3d-play]") {
+    using B = GamepadState::Button;
+    boot_to_home();
+    Installed app;
+    if (!fs::exists(installed() / "DUKE3D.GRP")) {
+        SKIP("no shareware DUKE3D.GRP: put one in duke3d/assets/, or set VIPER_SIM_DUKE3D_GRP");
+    }
+    REQUIRE(app_storage::erase_app_data(kBundle));
+    open_to_menu();
+    start_e1l1();
+    const auto start = status();
+    INFO("at " << start.x << "," << start.y << "," << start.z << " facing " << start.ang);
+    CHECK(start.weapon == 1); // the pistol
+    CHECK(start.health == 100);
+
+    // Up walks, Left turns, L strafes
+    hold(pad(B::UP), 30);
+    auto s = status();
+    CHECK((s.x != start.x || s.y != start.y));
+    CHECK(s.ang == start.ang);
+    hold(pad(B::LEFT), 20);
+    CHECK(status().ang != s.ang);
+    s = status();
+    hold(pad(B::L), 20);
+    CHECK((status().x != s.x || status().y != s.y));
+    CHECK(status().ang == s.ang);
+    duke_shot("6_moved");
+
+    // A fires
+    const int ammo = status().ammo;
+    hold(pad(B::A), 4);
+    run_frames(30);
+    CHECK(status().ammo < ammo);
+
+    // X jumps: up (z smaller), then down again
+    const int32_t floor_z = status().z;
+    int32_t top = floor_z;
+    viper_sim::set_gamepad_state(pad(B::X));
+    for (int i = 0; i < 30; i++) {
+        run_frames(1);
+        top = std::min(top, status().z);
+    }
+    viper_sim::set_gamepad_state({});
+    run_frames(60);
+    CHECK(top < floor_z - 2048);
+    CHECK(std::abs(status().z - floor_z) < 256); // (the view bobs a little)
+
+    // Select tapped shows the map; taps go through its two views and back
+    hold(pad(B::SELECT), 5);
+    run_frames(10);
+    CHECK(status().map != 0);
+    duke_shot("7_map");
+    for (int i = 0; i < 3 && status().map != 0; i++) {
+        hold(pad(B::SELECT), 5);
+        run_frames(10);
+    }
+    CHECK(status().map == 0);
+
+    // Select with Up looks up (briefly: holding Select closes the app), and
+    // with L centers the view again
+    const int horiz = status().horiz;
+    hold(both(B::SELECT, B::UP), 20);
+    CHECK(status().horiz != horiz);
+    hold(both(B::SELECT, B::L), 5);
+    run_frames(60);
+    CHECK(status().horiz == horiz);
+    CHECK(status().map == 0); // a chord isn't a tap
+
+    // Save: Start, Save Game, the first slot, and A for the name it offers
+    press(pad(B::START));
+    REQUIRE(run_until([] { return (status().mode & kModeMenu) != 0; }, 10s));
+    run_frames(20);
+    choose(1);
+    duke_shot("8_menu");
+    press_and_wait(B::A, 30);
+    press_and_wait(B::A, 30);
+    INFO("menu " << status().menu);
+    CHECK((status().menu >= 360 && status().menu <= 369));
+    duke_shot("9_save_name");
+    press(pad(B::A));
+    REQUIRE(run_until(playing, 10s));
+    const auto saved = status();
+    REQUIRE_FALSE(saved.save_dir.empty());
+    CHECK(fs::exists(fs::path(saved.save_dir) / "game0.sav"));
+
+    // Walk on, then load: Start, Load Game, the first slot, and yes
+    hold(pad(B::UP), 40);
+    CHECK((status().x != saved.x || status().y != saved.y));
+    press(pad(B::START));
+    REQUIRE(run_until([] { return (status().mode & kModeMenu) != 0; }, 10s));
+    run_frames(20);
+    choose(2);
+    press_and_wait(B::A, 30);
+    press_and_wait(B::A, 30);
+    duke_shot("10_load");
+    press(pad(B::A));
+    REQUIRE(run_until(playing, 30s));
+    run_frames(10);
+    CHECK(status().x == saved.x);
+    CHECK(status().y == saved.y);
+    CHECK(status().ang == saved.ang);
+    close_app();
+
+    // And after closing the app: from the title's menu, Load Game (its third
+    // item), the slot, and yes
+    CHECK(fs::exists(fs::path(saved.save_dir) / "duke3d.cfg"));
+    open_to_menu();
+    choose(2);
+    press_and_wait(B::A, 30);
+    press_and_wait(B::A, 30);
+    press(pad(B::A));
+    REQUIRE(run_until(playing, 30s));
+    run_frames(10);
+    CHECK(status().x == saved.x);
+    CHECK(status().y == saved.y);
+    duke_shot("11_loaded");
+    close_app();
 }

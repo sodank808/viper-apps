@@ -100,28 +100,8 @@ void CONFIG_GetSetupFilename( void )
 
    setupfilename[0] = '\0';
 
-   // Are we trying to load a mod?
-   if(getGameDir()[0] != '\0'){
-		FILE *fp = NULL;
-
-	   //Yes
-		sprintf(setupfilename, "%s/%s", getGameDir(), SETUPFILENAME); /* Viper: "/" (was "\\") */
-		SDL_LockDisplay();
-		// let's make sure it's actually there
-		fp = fopen(setupfilename, "r");
-		if(fp)
-			fclose(fp);
-        else{
-			// It doesn't exist, so revert to the main one.
-			printf("Config file: %s does not exist, using main config.\n", setupfilename);
-			sprintf(setupfilename, "%s", SETUPFILENAME);
-		}
-      SDL_UnlockDisplay();
-
-   }else{
-	   //No
-		strcpy (setupfilename, SETUPFILENAME);
-   }
+   /* Viper: the config is in the save folder (the app's data folder) */
+   savefilepath(setupfilename, sizeof(setupfilename), SETUPFILENAME);
 
    printf("Using Setup file: '%s'\n",setupfilename);
    i=clock()+(3*CLOCKS_PER_SEC/4);
@@ -241,7 +221,7 @@ void CONFIG_SetDefaults( void )
    ud.extended_screen_size = 0;
    ud.screen_tilting = 1;
    ud.brightness = 16;
-   ud.auto_run = 0;
+   ud.auto_run = 1; /* Viper: autorun on (was 0): there's no run button to hold */
    ud.showweapons = 0;
    ud.tickrate = 0;
    ud.scrollmode = 0;
@@ -306,7 +286,9 @@ void CONFIG_ReadKeys( void )
 	}
 
    
-       numkeyentries = SCRIPT_NumberEntries( scripthandle, "KeyDefinitions" );
+   /* Viper: the buttons send the default keys (duke_app.cpp), so those stay
+      bound whatever the config says; its key definitions are not read */
+   numkeyentries = 0;
 
    for (i=0;i<numkeyentries;i++)  // i = number in which the functions appear in duke3d.cfg
       {
@@ -558,17 +540,8 @@ void readsavenames(void)
 
         fn[4] = i+'0';
 
-		// Are we loading a TC?
-		if(getGameDir()[0] != '\0')
-		{
-			// Yes
-			sprintf(fullpathsavefilename, "%s/%s", getGameDir(), fn); /* Viper: "/" (was "\\") */
-		}
-		else
-		{
-			// No 
-			sprintf(fullpathsavefilename, "%s", fn);
-		}
+		/* Viper: saves are in the save folder (the app's data folder) */
+		savefilepath(fullpathsavefilename, sizeof(fullpathsavefilename), (char *)fn);
 
         if ((fil = fopen(fullpathsavefilename,"rb")) == NULL ) continue;
         dfread(&dummy,4,1,fil);

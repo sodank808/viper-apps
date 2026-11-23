@@ -1,6 +1,6 @@
 # Duke Nukem 3D: the port's plan
 
-Status: in progress. Phases 0 to 2 are done: the game runs on a device (a Viper Proto1) and in the simulator, from its title screens into E1L1, without sound and with only the menu keys mapped. Current as of 2026-11-22.
+Status: in progress. Phases 0 to 3 are done: the game plays on a device (a Viper Proto1) and in the simulator, with its controls on the buttons and saves in the data folder, but without sound. Current as of 2026-11-22.
 
 This plan ports Duke Nukem 3D to Viper as an ELF app on the SD card, the way Doom ([`../doom/`](../doom/)) and Wolfenstein 3D ([`../wolf3d/`](../wolf3d/)) are. It plays the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5). It doesn't attempt EDuke32's features (Polymost, mods, CON extensions).
 
@@ -59,25 +59,16 @@ Build costs more per pixel than Doom. Sloped floors use `slopevlin`'s per-pixel 
 
 ## Input
 
-Duke needs more buttons than Doom. Proposed mapping:
+Done in phase 3; the table is in README.md ("Playing"). What shaped it:
 
-| Button | Alone | With Select held |
-| --- | --- | --- |
-| D-pad up / down | Move | Look up / down |
-| D-pad left / right | Turn | Previous / next inventory item |
-| L / R | Strafe | |
-| A | Fire | Use inventory item |
-| B | Open / use | Quick kick |
-| X | Jump | Next weapon |
-| Y | Crouch | Map |
-| Start | Menu | |
-
-Select tapped by itself opens the map. Menus get menu keys, as Wolfenstein's do. Boards without X and Y need double presses as Wolfenstein has. Autorun and auto-aim are on by default. Later: aim up and down by tilting, with the IMU.
+- **Select can't be a modifier to hold**: the OS closes any app when it's held for 0.8 s, and an ELF app can't stop it. So Select is a chord, pressed with another button briefly (look up, the inventory, the quick kick, the weapons, centering the view), and tapped alone it's the map. Select with R is the OS's screenshot, so R has no chord.
+- **Each press sends the keys for what the game is doing then**: playing, a chord, a menu (A is Enter and `Y`, B is Escape and `N`, so the yes/no questions are answered), or typing a saved game's name (A is Enter alone); its release lets go of the same keys. The game's default key bindings stay bound whatever the config says.
+- Not done: boards without X and Y (jump, crouch). Wolfenstein 3D's double presses are the model.
 
 ## Files, saves and errors
 
 - **Files** go through `duke_libc.c`: the engine reads the GRP with POSIX `open`/`read`/`lseek`, which the firmware doesn't export, so these run over `FILE *`.
-- **Saves and config** (`DUKE3D.CFG`, `GAME*.SAV`) go to `viper_data_path()`. Saves store pointers (below), so they need the same offset change to load across launches.
+- **Saves and config** (`DUKE3D.CFG`, `GAME*.SAV`) go to the save folder, `-save_dir` (`getSaveDir()` in `filesystem.c`), which the app sets to `viper_data_path()`. The game writes its config when it quits, and the app has it do so when it closes too. A new save is named for its level, as there's no keyboard.
 - **Errors.** `Error()` and `exit()` go back to the app (`duke_quit()`, a `longjmp()` to the top of the engine's thread), which shows the message and closes on a button press.
 
 ## The simulator: 64-bit, names, relaunching
@@ -91,7 +82,7 @@ Each phase is its own commit, made when it's verified.
 0. **Import (done).** The code as described, the app's shell, and the engine building for the device: `make APP=duke3d` builds `app.elf` and `check_app_elf.py` passes (API level 1). The SDL driver became `engine/display.c` on `duke_platform.h`, the libc calls the firmware doesn't export went to `duke_libc.c`, and the sound driver is a stub.
 1. **The simulator (done).** 64-bit fixes, the names prefix, relaunching, the tracked allocator, `info.json` and an icon, and `tests/test_duke3d_boot.cpp`: opening without a GRP shows the message; with `VIPER_SIM_DUKE3D_GRP` set, the title screens run to the main menu, New Game starts E1L1, and three launches leave nothing behind. (The shareware's demos are version 0, which the game doesn't play, so there's no demo to watch; README.md.) ASan found three upstream out-of-bounds bugs on the way, fixed. Not done: the `__APPLE__` branches in `global.h` and friends still take their macOS paths in the simulator, harmlessly so far.
 2. **Memory (device) (done).** The steps in "Memory budget". On a Viper Proto1 the app loads in 830 ms, compiles the CON script, opens the main menu, starts E1L1 (in about 7 seconds) and walks, with the OS's loop at 24 to 25 frames a second while E1L1 plays (the engine's own frame rate is phase 5's to measure), and closes with nothing left open. Two upstream bugs only a device showed, fixed: `FixFilePath()` wrote a `/` over a name's end when `./` doesn't open (so `DEFS.CON` became `DEFS.CON/`), and `findGRPToUse()` left its directory open. The loader still frees one 58-byte allocation when the app closes; the engine allocates nothing outside the arena, so it's the engine thread's bookkeeping (the firmware doesn't export `pthread_attr_destroy()`).
-3. **Input and saves.** The button mapping, menu keys, config and saves in the data folder. (For now the game writes `duke3d.cfg` to the working directory when it quits: the firmware checkout's root, in the simulator's tests.) Done when E1L1 can be finished, saved and loaded in the simulator.
+3. **Input and saves (done).** The button mapping, menu keys, the config and saves in the data folder, checked in the simulator by a test that presses each control, saves, loads, and loads again after a relaunch, and on a device by hand (walking, turning, jumping, firing, saving, loading after a relaunch). The plan's "finish E1L1" was dropped: the test would have to play the level. Fixed on the way: `numplayers` started at 0 once `dummy_multi.c` was gone (phase 1), so every save said it was for the wrong number of players; the save menu's thumbnail was left purgeable, which a small cache reused (garbage, then a crash saving); and two tables sized for `MAXXDIM` were read one past their end (`startumost`, `startdmost`).
 4. **Sound effects.** multivoc, the ring and the audio tap. Done when sound effects play without crackling in the simulator, then on a device.
 5. **Performance (device).** Profile, place hot tables in `.shared_dram`, check the IRAM experiment, and try 320x240. Done when the frame rate in E1L1's opening area and in the slowest room found in E1 is recorded, and the cache-miss log shows no rereads mid-level after warm-up.
 6. **Music.** MIDI through dbopl with the `gmtimbre` bank. Done when E1's music plays alongside sound effects without frame drops.

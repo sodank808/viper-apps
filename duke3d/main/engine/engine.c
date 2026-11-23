@@ -58,7 +58,7 @@ int32_t curbrightness = 0;
 
 /* Textured Map variables */
 static uint8_t  globalpolytype;
-EXT_RAM_ATTR static short *dotp1[MAXYDIM], *dotp2[MAXYDIM];
+EXT_RAM_ATTR static short *dotp1[MAXYDIM+1], *dotp2[MAXYDIM+1]; /* Viper: +1 (MAXYDIM was 1200, with room to spare) */
 
 EXT_RAM_ATTR static char tempbuf[MAXWALLS];
 
@@ -224,7 +224,7 @@ int32_t pageoffset, ydim16, qsetmode = 0;
 int32_t startposx, startposy, startposz;
 int16_t startang, startsectnum;
 int16_t pointhighlight, linehighlight, highlightcnt;
-EXT_RAM_ATTR static int32_t lastx[MAXYDIM];
+EXT_RAM_ATTR static int32_t lastx[MAXYDIM+1]; /* Viper: +1 (MAXYDIM was 1200, with room to spare) */
 uint8_t  paletteloaded = 0;
 
 #define FASTPALGRIDSIZ 8

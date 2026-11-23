@@ -176,7 +176,7 @@ EXTERN int32_t parallaxyoffs, parallaxyscale;
 EXTERN int32_t visibility, parallaxvisibility;
 
 EXTERN int32_t windowx1, windowy1, windowx2, windowy2;
-EXTERN EXT_RAM_ATTR short startumost[MAXXDIM], startdmost[MAXXDIM];
+EXTERN EXT_RAM_ATTR short startumost[MAXXDIM+1], startdmost[MAXXDIM+1]; /* Viper: +1, as the other per-column tables (drawsprite() reads [xdimen]; MAXXDIM was 1600) */
 
 EXTERN short pskyoff[MAXPSKYTILES], pskybits;
 
