@@ -106,6 +106,17 @@ macro(_viper_elf_setup)
     list(APPEND cflags -Wl,-z,relro
                        -Wl,-z,now)
 
+    # Don't sort the dynamic relocations (-z combreloc, ld's default). The
+    # Xtensa linker reserves dynamic relocation slots it may not fill (libgcc's
+    # 64-bit division leaves some), and the empty ones (R_XTENSA_NONE) have the
+    # same symbol and offset as the two R_XTENSA_RTLD relocations it writes for
+    # the PLT. The sort can put an empty slot between those two, and then ld
+    # fails with "assertion fail elf32-xtensa.c:3301" when it fills in the PLT
+    # (#301). Unsorted, the RTLD pair comes first and the empty slots last.
+    # The output has .rela.got and .rela.plt instead of .rela.dyn and
+    # .rela.plt; the loader reads every SHT_RELA section, whatever its name.
+    list(APPEND cflags -Wl,-z,nocombreloc)
+
     # Enable this options to remove unnecessary sections in
     list(APPEND cflags -Wl,--strip-all
                        -Wl,--strip-debug
