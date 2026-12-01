@@ -1,12 +1,12 @@
 # gridpuzzle
 
-Status: implemented; current as of 2026-11-30. The core, Sokoban rules, doorways and a solver, tested in the sim and used by Shove (`apps/shove`). Plan: `docs/plans/block_puzzle.md`.
+Status: implemented; current as of 2026-12-01. The core, Sokoban rules, Kye rules, doorways and a solver, tested in the sim and used by Shove (`apps/shove`) and Kye (`apps/kye`). Plan: `docs/plans/block_puzzle.md`.
 
 A core for block-pushing grid puzzles: the grid, the player's moves, pushes, undo and redo, restarts, move strings and Sokoban's level format. A rule set (`Rules`) adds what's particular to its game, so Sokoban and a real-time gem-collecting game share everything else. Plain C++, header-only, with no LVGL, ESP-IDF or `System` calls, so built-in apps, ELF apps and the sim's tests use the same code.
 
 - **Built-in apps:** add `gridpuzzle` to the component's `REQUIRES`.
 - **ELF apps:** `set(VIPER_LIBS gridpuzzle)` (with any others) before `project_elf()`.
-- **Tests:** `sim/tests/test_gridpuzzle.cpp` (`[gridpuzzle]`), and Shove's (`apps/shove/tests`, `[shove]`).
+- **Tests:** `sim/tests/test_gridpuzzle.cpp` (`[gridpuzzle]`), `sim/tests/test_kye.cpp` (`[gridpuzzle][kye]`), Shove's (`apps/shove/tests`, `[shove]`), and Kye's (`apps/kye/tests`, `[kye]`).
 
 ## Use
 
@@ -28,6 +28,8 @@ std::string moves = game.lurd();   // "rDurD": what was played since the start
 ```
 
 `xsb::parse_collection(text)` reads a whole level set (titles from `Title:` lines). `apply_lurd(game, "rDurD")` plays a move string and stops at the first letter that doesn't play as written; tests use it to check solutions.
+
+Kye (`kye.hpp`, `kye_format.hpp`): `gridpuzzle::kye::Rules` with `ticks_without_input()`, diamonds, earth, blocks, sliders/rockies, bouncers, stickies, turners, timers, shooters, beasts, black holes and one-ways. Levels use the classic `.kye` ASCII format via `kye::parse` / `kye::parse_collection`.
 
 `solve(rules, level)` (`solver.hpp`) finds the fewest moves that solve a level, breadth first over every state it reaches, so it's for checking small levels on the host: a level with three or four boxes takes thousands to a few million states. It gives up past `max_states`, and on rule sets whose world ticks on its own.
 

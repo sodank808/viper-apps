@@ -99,8 +99,8 @@ class Rules {
     }
 
     // Done with the level: left it, for a level with a way out; solved it,
-    // for one without
-    bool finished(const Level &level, const State &state) const {
+    // for one without. Rule sets may override (e.g. Kye: out of lives).
+    virtual bool finished(const Level &level, const State &state) const {
         return level.has_way_out() ? left_by(level, state) != nullptr : solved(level, state);
     }
 
