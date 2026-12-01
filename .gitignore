@@ -17,3 +17,6 @@ wolf3d/assets/
 # NetHack's packed data (nethack/tools/make_nhdat.sh): built from upstream/dat
 nethack/assets/nhdat
 nethack/assets/tiles.bin
+
+# Duke Nukem 3D's shareware GRP (the tests' and the installed app's): 3D Realms', never committed
+duke3d/assets/
