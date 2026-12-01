@@ -275,7 +275,7 @@ TEST_CASE("Duke Nukem 3D's buttons play, and it saves and loads",
     const auto start = status();
     INFO("at " << start.x << "," << start.y << "," << start.z << " facing " << start.ang);
     CHECK(start.weapon == 1); // the pistol
-    CHECK(start.music); // the level's song
+    CHECK(start.music);       // the level's song
     CHECK(start.health == 100);
 
     // Up walks, Left turns, L strafes
@@ -294,6 +294,7 @@ TEST_CASE("Duke Nukem 3D's buttons play, and it saves and loads",
     // A fires, and the shot is heard
     const int ammo = status().ammo;
     hear(30); // (what was playing before)
+    viper_sim::take_haptic_effects();
     viper_sim::set_gamepad_state(pad(B::A));
     const int shot = hear(4);
     viper_sim::set_gamepad_state({});
@@ -301,6 +302,12 @@ TEST_CASE("Duke Nukem 3D's buttons play, and it saves and loads",
     CHECK(status().ammo < ammo);
     INFO("loudest " << std::max(shot, after));
     CHECK(sounds(std::max(shot, after)));
+    // and felt: the pistol's sharp click (viper_haptic())
+    bool clicked = false;
+    for (const auto &h : viper_sim::take_haptic_effects()) {
+        clicked = clicked || h.effect == 4; // VIPER_HAPTIC_SHARP_CLICK
+    }
+    CHECK(clicked);
 
     // A hit tilts the view, which draws into a 320x320 tile (this wrote
     // past ylookup[] once, over the sprite[] pointer)

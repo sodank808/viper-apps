@@ -1,6 +1,6 @@
 # Duke Nukem 3D: the port's plan
 
-Status: in progress. Phases 0 to 6 are done: the game plays on a device (a Viper Proto1) and in the simulator, with its controls on the buttons, saves in the data folder, sound effects and music, at 22 to 45 frames a second in E1. Current as of 2026-12-01.
+Status: implemented; phases 0 to 7 are done: the shareware episode plays on a device (a Viper Proto1) and in the simulator, with its controls on the buttons, saves in the data folder, sound effects, music and haptics, at 22 to 45 frames a second. The license question below is still open. Current as of 2026-12-01.
 
 This plan ports Duke Nukem 3D to Viper as an ELF app on the SD card, the way Doom ([`../doom/`](../doom/)) and Wolfenstein 3D ([`../wolf3d/`](../wolf3d/)) are. It plays the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5). It doesn't attempt EDuke32's features (Polymost, mods, CON extensions).
 
@@ -92,7 +92,7 @@ Each phase is its own commit, made when it's verified.
    - Not done, and why: the hot loops are a few dozen instructions each, so they stay in the instruction cache, and their time goes to texture, palette and screen accesses in PSRAM; running them from IRAM (`.shared_iram`, which needs memory protection off) wouldn't change that. `.shared_dram` for the palette tables is still open, as is 320x240 (the frame rate in E1L3 says not yet: 20% more pixels).
    - Fixed on the way: the tilted view (when the player is hit or dies) draws into a 320x320 tile, and `setviewtotile()` wrote 80 entries past `ylookup[]` (sized for 240 rows since phase 2), over the `sprite[]` pointer: the next frame crashed. `MAXYDIM` is 320 now, and the play test tilts the view (ASan caught the overflow before the fix).
 6. **Music (done).** The GRP's MIDI songs on Chocolate Doom's OPL player (`main/music/`, from Viper's Doom), with `D3DTIMBR.TMB` converted to its GENMIDI layout (`audiolib/music.c`, in place of the `nomusic.c` stubs), mixed into the sound effects at 11 kHz. Heard on a Proto1 with sound effects; E1L1's opening 35 to 36 frames a second, from 38. The play test checks the menu's music is heard and E1L1 starts its song. Found on the way: Doom's copy of dbopl keeps its tables in memory Doom's app allocates (`doom_statics.cpp`), so here they're arrays; the player's volume has 16 steps, which put the game's default (64 of 255) at 3, so it takes 0 to 127 now (`I_OPL_SetMusicVolumeFine()`); and configs saved while the app passed `/nm` say music off (the test device's was edited by hand, as for sound in phase 4).
-7. **Polish.** Haptics (damage and firing, as Doom does), the icon, a way to fetch the shareware GRP (as Wolfenstein's `fetch_shareware.sh` does), and screenshots for the PR. Cutscenes (`animlib`) only if the memory allows.
+7. **Polish (done).** Haptics for hits and shots, from the player's health and ammo each turn (README.md, "How it runs"; the play test checks the pistol's click); a new icon, drawn by `tools/make_icon.py`; `tools/fetch_shareware.sh`, which fetches and checks the shareware's GRP and demos; and the simulator's screenshots for the PR. Cutscenes: the shareware has none, and the full game's (`animlib`, unchanged) are untested without its GRP.
 
 ## Open questions
 

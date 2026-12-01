@@ -145,6 +145,10 @@ struct Duke {
     int height = 0;
     bool frame_ready = false;
     uint32_t frames = 0;
+    struct Felt { // the player as feel() last saw it
+        bool valid = false;
+        int health = 0, weapon = 0, ammo = 0;
+    } felt;
     uint64_t read_us = 0; // the engine's time reading the GRP (duke_read_time())
     struct Perf {
         uint32_t since_ms = 0;
@@ -390,6 +394,38 @@ void map_buttons(uint32_t buttons) {
     g->buttons = buttons;
 }
 
+// ---- haptics ----------------------------------------------------------------
+
+// Duke's weapons (game/duke3d.h)
+enum Weapon : int {
+    kShotgun = 2,
+    kRpg = 4,
+    kDevastator = 7,
+};
+
+// What happened to the player since the engine's last turn, felt
+// (viper_haptic() does nothing when haptics are off): a hit, harder for more
+// damage, and a shot, harder for the heavy weapons, as Doom has them
+// (../../doom/main/doom_app.cpp). Duke has no hooks for these (its damage
+// comes from dozens of places), so the app watches the player's health and
+// ammo instead
+void feel() {
+    duke_player_t now;
+    duke_game_player(&now);
+    const int mode = duke_game_mode();
+    Duke::Felt &was = g->felt;
+    if (was.valid && (mode & kModeGame) && !(mode & kModeMenu)) {
+        if (now.health < was.health && was.health > 0) {
+            viper_haptic(was.health - now.health > 5 ? 75 : VIPER_HAPTIC_TRANSITION_HUM_1);
+        } else if (now.weapon == was.weapon && now.ammo < was.ammo) {
+            const bool heavy =
+                now.weapon == kShotgun || now.weapon == kRpg || now.weapon == kDevastator;
+            viper_haptic(heavy ? VIPER_HAPTIC_STRONG_CLICK : VIPER_HAPTIC_SHARP_CLICK);
+        }
+    }
+    was = {true, now.health, now.weapon, now.ammo};
+}
+
 // The engine thread: hands loop() the turn and waits for it back, then takes
 // this frame's input. When destroy() asks it to stop, it leaves for
 // engine_main() from where it waits; what it allocated and opened is freed
@@ -397,6 +433,7 @@ void map_buttons(uint32_t buttons) {
 void yield_frame() {
     if (!g->stopping) {
         duke_sound_fill(); // the mixer, a little ahead of the audio tap
+        feel();
     }
     pthread_mutex_lock(&g->mutex);
     g->engine_turn = false;
