@@ -1,7 +1,8 @@
 #pragma once
 
 // A breadth-first solver for small levels: the fewest player moves that
-// solve a level, as a move string (lurd.hpp). For checking that levels are
+// finish a level (solve it, or solve it and walk out of its exit, for a level
+// with doors), as a move string (lurd.hpp). For checking that levels are
 // solvable and for tests; it keeps every state it has seen, so it's meant
 // for the host, or for a device on a level of a few boxes.
 //
@@ -34,7 +35,7 @@ inline SolveResult solve(const Rules &rules, const Level &level, size_t max_stat
     }
     State start = level.start_state();
     rules.init(level, start);
-    if (rules.solved(level, start)) {
+    if (rules.finished(level, start)) {
         result.solved = true;
         return result;
     }
@@ -79,7 +80,7 @@ inline SolveResult solve(const Rules &rules, const Level &level, size_t max_stat
             nodes.push_back({uint32_t(i), letter, std::move(next)});
             keys.push_back(std::move(key));
             seen.emplace(keys.back(), uint32_t(nodes.size() - 1));
-            if (rules.solved(level, nodes.back().state)) {
+            if (rules.finished(level, nodes.back().state)) {
                 for (uint32_t n = uint32_t(nodes.size() - 1); nodes[n].parent != UINT32_MAX;
                      n = nodes[n].parent)
                     result.moves.insert(result.moves.begin(), nodes[n].letter);

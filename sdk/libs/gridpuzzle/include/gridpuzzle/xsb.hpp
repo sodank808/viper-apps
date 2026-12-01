@@ -5,6 +5,14 @@
 //   #  wall          @  player          $  box          .  goal
 //   *  box on goal   +  player on goal  space, - or _   floor
 //
+// gridpuzzle adds doorways in the outer wall (Level::doors), which plain
+// Sokoban sets don't have:
+//
+//   E  entrance, with the player in it      X  exit      O  open door
+//
+// A doorway sits in the wall with the inside on one side and the outside on
+// the other; its way out is away from the inside.
+//
 // The floor is what the player can reach from the start (boxes ignored);
 // cells outside the walls become Void. A collection is levels separated by
 // any other lines: blank lines, "; comments", and "Title: ..." lines, which
@@ -35,19 +43,22 @@ inline bool is_map_char(char c) {
     case ' ':
     case '-':
     case '_':
+    case 'E':
+    case 'X':
+    case 'O':
         return true;
     default:
         return false;
     }
 }
 
-// A map row: only map characters, with at least one wall
+// A map row: only map characters, with at least one wall or doorway
 inline bool is_map_line(std::string_view line) {
     bool wall = false;
     for (char c : line) {
         if (!is_map_char(c))
             return false;
-        wall |= c == '#';
+        wall |= c == '#' || c == 'E' || c == 'X' || c == 'O';
     }
     return wall;
 }
@@ -98,6 +109,7 @@ inline Level parse_rows(const std::vector<std::string_view> &rows, std::string *
     Level level(width, height);
     std::vector<uint8_t> wall(size_t(width) * height, 0);
     std::vector<uint8_t> goal(size_t(width) * height, 0);
+    std::vector<uint8_t> door(size_t(width) * height, 0); // a Door::Kind + 1
     int players = 0;
     Pos player{};
     for (int y = 0; y < height; y++) {
@@ -127,6 +139,17 @@ inline Level parse_rows(const std::vector<std::string_view> &rows, std::string *
             case '.':
                 goal[i] = 1;
                 break;
+            case 'E':
+                player = p;
+                players++;
+                door[i] = 1 + uint8_t(Door::Kind::Entrance);
+                break;
+            case 'X':
+                door[i] = 1 + uint8_t(Door::Kind::Exit);
+                break;
+            case 'O':
+                door[i] = 1 + uint8_t(Door::Kind::Open);
+                break;
             default:
                 break;
             }
@@ -136,23 +159,67 @@ inline Level parse_rows(const std::vector<std::string_view> &rows, std::string *
         return fail(players == 0 ? "no player" : "more than one player");
     level.set_start_player(player);
 
-    // Flood the inside from the player
+    // Flood the inside from a start cell; walls and doorways bound it. False
+    // when it gets out of the map.
     std::vector<uint8_t> inside(wall.size(), 0);
-    std::vector<Pos> todo{player};
-    inside[level.index(player)] = 1;
-    while (!todo.empty()) {
-        const Pos p = todo.back();
-        todo.pop_back();
+    auto flood = [&](Pos from) {
+        std::fill(inside.begin(), inside.end(), 0);
+        std::vector<Pos> todo{from};
+        inside[level.index(from)] = 1;
+        while (!todo.empty()) {
+            const Pos p = todo.back();
+            todo.pop_back();
+            for (Dir d : {Dir::Up, Dir::Down, Dir::Left, Dir::Right}) {
+                const Pos n = step(p, d);
+                if (!level.inside(n))
+                    return false;
+                const size_t i = level.index(n);
+                if (wall[i] || door[i] || inside[i])
+                    continue;
+                inside[i] = 1;
+                todo.push_back(n);
+            }
+        }
+        return true;
+    };
+    if (!door[level.index(player)]) {
+        if (!flood(player))
+            return fail("not enclosed by walls");
+    } else {
+        // The player is in the entrance: the inside is the side of it whose
+        // flood stays in
+        bool found = false;
+        for (Dir d : {Dir::Up, Dir::Down, Dir::Left, Dir::Right}) {
+            const Pos n = step(player, d);
+            if (level.inside(n) && !wall[level.index(n)] && !door[level.index(n)] && flood(n)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            return fail("entrance doesn't open into an enclosed room");
+    }
+
+    // Each doorway: one side inside, the other its way out
+    for (size_t i = 0; i < door.size(); i++) {
+        if (!door[i])
+            continue;
+        const Pos p = level.pos(i);
+        Dir in = Dir::None;
+        int sides = 0;
         for (Dir d : {Dir::Up, Dir::Down, Dir::Left, Dir::Right}) {
             const Pos n = step(p, d);
-            if (!level.inside(n))
-                return fail("not enclosed by walls");
-            const size_t i = level.index(n);
-            if (wall[i] || inside[i])
-                continue;
-            inside[i] = 1;
-            todo.push_back(n);
+            if (level.inside(n) && inside[level.index(n)]) {
+                in = d;
+                sides++;
+            }
         }
+        if (sides != 1)
+            return fail("doorway not in the outer wall");
+        const Pos beyond = step(p, opposite(in));
+        if (level.inside(beyond) && wall[level.index(beyond)])
+            return fail("doorway leads into a wall");
+        level.doors.push_back({p, opposite(in), Door::Kind(door[i] - 1)});
     }
 
     int boxes = 0, goals = 0;
@@ -161,6 +228,8 @@ inline Level parse_rows(const std::vector<std::string_view> &rows, std::string *
         const bool box = level.start_object(p) == sokoban::Box;
         if (wall[i]) {
             level.set_floor(p, tile::Wall);
+        } else if (door[i]) {
+            level.set_floor(p, tile::Door);
         } else if (inside[i]) {
             level.set_floor(p, goal[i] ? tile::Goal : tile::Floor);
             boxes += box;
@@ -169,7 +238,7 @@ inline Level parse_rows(const std::vector<std::string_view> &rows, std::string *
             return fail("box or goal the player can't reach");
         }
     }
-    if (goals == 0)
+    if (goals == 0 && level.doors.empty())
         return fail("no goals");
     if (boxes < goals)
         return fail("fewer boxes than goals");

@@ -38,6 +38,20 @@ struct State {
     Meta meta;
 };
 
+// A doorway in a level's outer wall, on a tile::Door cell. The player comes
+// in through an entrance and leaves through an exit; nothing else ever enters
+// a doorway. `out` is the way through it out of the level.
+struct Door {
+    enum class Kind : uint8_t {
+        Entrance, // the player starts in it; it shuts behind them once they step in
+        Exit,     // shut until the level is solved; walking into it leaves the level
+        Open,     // always open; walking into it leaves the level
+    };
+    Pos pos{};
+    Dir out = Dir::None;
+    Kind kind = Kind::Exit;
+};
+
 class Level {
   public:
     Level() = default;
@@ -77,6 +91,23 @@ class Level {
         s.cells = start_cells_;
         s.meta.player = start_player_;
         return s;
+    }
+
+    // The doorways, if the level has any (rooms chained into a dungeon)
+    std::vector<Door> doors;
+    const Door *door_at(Pos p) const {
+        for (const Door &d : doors)
+            if (d.pos == p)
+                return &d;
+        return nullptr;
+    }
+    // True when some door leads out (an exit or an open door): then the level
+    // is finished by leaving it, not just by solving it
+    bool has_way_out() const {
+        for (const Door &d : doors)
+            if (d.kind != Door::Kind::Entrance)
+                return true;
+        return false;
     }
 
     std::string title;

@@ -1,6 +1,6 @@
 # gridpuzzle
 
-Status: implemented; current as of 2026-11-30. The core, Sokoban rules and a solver, tested in the sim and used by Shove (`apps/shove`). Plan: `docs/plans/block_puzzle.md`.
+Status: implemented; current as of 2026-11-30. The core, Sokoban rules, doorways and a solver, tested in the sim and used by Shove (`apps/shove`). Plan: `docs/plans/block_puzzle.md`.
 
 A core for block-pushing grid puzzles: the grid, the player's moves, pushes, undo and redo, restarts, move strings and Sokoban's level format. A rule set (`Rules`) adds what's particular to its game, so Sokoban and a real-time gem-collecting game share everything else. Plain C++, header-only, with no LVGL, ESP-IDF or `System` calls, so built-in apps, ELF apps and the sim's tests use the same code.
 
@@ -40,3 +40,15 @@ std::string moves = game.lurd();   // "rDurD": what was played since the start
 - `Game::step()` runs the move and then the tick. A rule set whose world moves on its own (`ticks_without_input()`) is stepped with `Dir::None` on a timer, and those steps fold into the previous undo entry, so undo goes back a player move at a time.
 - `History` stores each step as the `Meta` before and after plus only the cells that changed, and keeps the last 4096 steps by default.
 - Everything is deterministic: the same level and the same steps always give the same state.
+
+## Doorways
+
+A level can have doorways in its outer wall (`Level::doors`, on `tile::Door` cells), so levels can be rooms chained into a dungeon. In the level text they're `E` (the entrance, with the player standing in it), `X` (an exit) and `O` (an open door); `xsb::parse` works out each one's way out (`Door::out`), away from the inside.
+
+- **Entrance:** open while the player stands in it, so it shuts behind them once they step into the room. Undo and restart put them back in it.
+- **Exit:** open while the level is solved. It shuts again if a box comes off its goal (`Event::Unsolved`).
+- **Open:** always open.
+- Only the player goes through a doorway, and only outward. Walking into an exit or open door finishes the level (`Game::finished()`, `Event::Left`, `Game::left_by()`), so in a level with a way out, solving it opens the exit and the player can keep moving until they leave. A level without one is finished when solved, as before.
+- A level with doors and no goals is a passage: solved, with its exit open, from the start.
+- `solve()` finds the fewest moves to finish a level, walking out included.
+- `sokoban::exit_reach()` (`exits.hpp`) checks that solving a room doesn't wall the player off from its exit. With a box on every goal, it counts the cells the player can be on as the last box lands and how many of them can still walk out. It's a count over the floor, not a search of the room's states, so it's quick enough for tests over every level; it can count a few positions no play actually reaches, which only makes it stricter.
