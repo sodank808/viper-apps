@@ -55,7 +55,7 @@ To start somewhere else, put the game's command-line switches in a file `duke3d.
 
 The vendored C is built as its 2018 ESP-IDF 3 build had it (`main/CMakeLists.txt`): GCC 14's errors for mixing pointers and integers are warnings again, and `int32_t` is `int` rather than ESP-IDF 5's `long`, since the code declares the same functions with both. These flags apply to the engine's files only; the app's own code builds as usual. The renderer (`engine/`) is built with `-O2`; the game's logic and the sound mixer, which run 30 times a second, with `-Os`, for room.
 
-The app links with `-z nocombreloc` (`CMakeLists.txt`). Duke makes more than 254 calls into the firmware, and the Xtensa linker then sorts its PLT's relocations apart and fails an assertion (`elf32-xtensa.c`) unless they stay in their sections.
+Duke makes more than 254 calls into the firmware, which the Xtensa linker can't link with its dynamic relocations sorted (an assertion in `elf32-xtensa.c`); the SDK links every app with `-z nocombreloc`, which keeps them apart.
 
 ## How it runs
 
