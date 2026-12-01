@@ -26,6 +26,8 @@ struct Sound {
     std::atomic<uint32_t> write{0}; // samples written, ever (wraps)
     std::atomic<uint32_t> read{0};  // samples read
     std::atomic<uint32_t> step{0};  // ring samples per output frame, 16.16
+    std::atomic<uint32_t> calls{0}; // the tap's calls, ever
+    uint32_t calls_seen = 0;        // as fill() last saw them
     uint32_t phase = 0;             // 16.16, between ring samples
     uint32_t rate = 0;              // the mixer's, once it plays
     bool tap = false;
@@ -37,6 +39,7 @@ Sound *s = nullptr;
 // The audio task: the ring, at the device's rate, added to the block (the
 // same sample to the left and the right)
 void tap(int16_t *samples, uint32_t frames, void *) {
+    s->calls.fetch_add(1, std::memory_order_relaxed);
     const uint32_t step = s->step.load(std::memory_order_relaxed);
     if (step == 0) {
         return; // the mixer isn't playing yet
@@ -83,12 +86,12 @@ void duke_sound_stop(void) {
     s = nullptr;
 }
 
-// The engine's thread: mixes up to kAheadFrames ahead of the tap, and never
-// less than the time that has passed, so the game's sounds end when they
-// would have even when nothing reads the ring (no tap, or a tap that isn't
-// called: the simulator's tests, between the frames they listen to). The game
-// waits on that in places: a sound's lock that the mixer clears when it ends.
-// When the ring has no room for what time asks, the oldest unread samples go.
+// The engine's thread: while the tap runs, mixes up to kAheadFrames ahead of
+// it. While it doesn't (no tap, or one that isn't being called: the
+// simulator's tests, between the frames they listen to), mixes the time that
+// has passed, dropping the oldest unread samples when the ring has no room,
+// so the game's sounds still end when they would have. The game waits on
+// that in places: a sound's lock that the mixer clears when it ends.
 void duke_sound_fill(void) {
     if (!s) {
         return;
@@ -111,9 +114,15 @@ void duke_sound_fill(void) {
         static_cast<uint32_t>(std::min<uint64_t>(behind_us * rate / 1000000, kRingFrames - 1));
     const uint32_t write = s->write.load(std::memory_order_relaxed);
     uint32_t want = by_time;
-    if (s->tap) {
+    const uint32_t calls = s->calls.load(std::memory_order_relaxed);
+    const bool tapping = calls != s->calls_seen;
+    s->calls_seen = calls;
+    if (tapping) {
+        // The tap keeps time: the ring stays kAheadFrames ahead of it
         const uint32_t level = write - s->read.load(std::memory_order_acquire);
-        want = std::max(want, kAheadFrames - std::min(kAheadFrames, level));
+        want = kAheadFrames - std::min(kAheadFrames, level);
+        s->mixed_us = now;
+    } else if (s->tap) {
         // Room for it: move the tap's position past what it hasn't read
         uint32_t read = s->read.load(std::memory_order_acquire);
         while (write + want - read > kRingFrames - 1 &&
@@ -124,9 +133,11 @@ void duke_sound_fill(void) {
         s->read.store(write + want, std::memory_order_relaxed); // nothing reads
     }
     // Time mixed: what was asked, and no more than now
-    s->mixed_us = std::min<uint64_t>(now, s->mixed_us + uint64_t(want) * 1000000 / rate);
-    if (behind_us * rate / 1000000 >= kRingFrames - 1) {
-        s->mixed_us = now; // (fell a ring behind: start again from now)
+    if (!tapping) {
+        s->mixed_us = std::min<uint64_t>(now, s->mixed_us + uint64_t(want) * 1000000 / rate);
+        if (behind_us * rate / 1000000 >= kRingFrames - 1) {
+            s->mixed_us = now; // (fell a ring behind: start again from now)
+        }
     }
     uint32_t pos = write;
     while (want > 0) {
