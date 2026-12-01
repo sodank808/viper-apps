@@ -58,6 +58,7 @@ constexpr uint8_t Void = 0;  // outside the level: not drawn, never entered
 constexpr uint8_t Floor = 1; // open floor
 constexpr uint8_t Wall = 2;
 constexpr uint8_t Goal = 3; // open floor marked as a target
+constexpr uint8_t Door = 4; // a doorway in the outer wall (Level::doors says which kind)
 constexpr uint8_t kFirstRuleFloor = 16;
 } // namespace tile
 

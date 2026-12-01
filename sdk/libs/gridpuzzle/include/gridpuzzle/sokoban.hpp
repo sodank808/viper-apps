@@ -1,7 +1,8 @@
 #pragma once
 
 // Sokoban: push every box onto a goal. One box at a time; boxes can't be
-// pulled. Levels come from xsb.hpp.
+// pulled. Levels come from xsb.hpp. In a level with doors, solving it opens
+// the exit, and the level is finished when the player walks out.
 // Part of the gridpuzzle core; see components/gridpuzzle/README.md.
 
 #include "gridpuzzle/rules.hpp"
@@ -23,9 +24,10 @@ class Rules : public gridpuzzle::Rules {
         m.facing = dir;
         const Pos to = step(m.player, dir);
         bool pushed = false;
-        if (enterable(level, to, dir) && object_at(level, state, to) != kEmpty)
+        const bool open = player_can_enter(level, state, to, dir);
+        if (open && object_at(level, state, to) != kEmpty)
             pushed = push(level, state, to, dir, 1, events);
-        if (!enterable(level, to, dir) || object_at(level, state, to) != kEmpty) {
+        if (!open || object_at(level, state, to) != kEmpty) {
             events.push_back({Event::Type::PlayerBumped, kEmpty, m.player, to});
             return false;
         }
@@ -37,7 +39,8 @@ class Rules : public gridpuzzle::Rules {
         return true;
     }
 
-    // Every goal has a box on it (levels can have more boxes than goals)
+    // Every goal has a box on it (levels can have more boxes than goals). A
+    // room with doors and no goals (a passage) is solved from the start.
     bool solved(const Level &level, const State &state) const override {
         bool any = false;
         for (size_t i = 0; i < state.cells.size(); i++) {
@@ -47,7 +50,7 @@ class Rules : public gridpuzzle::Rules {
                     return false;
             }
         }
-        return any;
+        return any || !level.doors.empty();
     }
 };
 

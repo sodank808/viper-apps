@@ -3,6 +3,10 @@
 // Game: a level, its state, its rules and its history. The app calls step()
 // with the player's input (or Dir::None on a timer, for rule sets whose world
 // ticks on its own), and draws state() with the events of the last step.
+//
+// A level with an exit (Level::doors) isn't over when it's solved: solving
+// opens the exit, and the player can still move until they walk out of it
+// (finished()).
 // Part of the gridpuzzle core; see components/gridpuzzle/README.md.
 
 #include <string>
@@ -27,23 +31,28 @@ class Game {
         scratch_ = state_;
         events_.reserve(32);
         solved_ = rules_->solved(level_, state_);
+        finished_ = rules_->finished(level_, state_);
     }
 
     const Level &level() const { return level_; }
     const State &state() const { return state_; }
     const Rules &rules() const { return *rules_; }
     bool solved() const { return solved_; }
+    // Solved, for a level without a way out; walked out of it, for one with
+    bool finished() const { return finished_; }
+    // The door the player left by, once finished() in a level with doors
+    const Door *left_by() const { return Rules::left_by(level_, state_); }
 
     // What the last step() did (empty after undo, redo and restart)
     const Events &events() const { return events_; }
 
     // One step: the player's move in `dir` (none for Dir::None), then the
-    // world's tick. Does nothing once the level is solved. Returns true when
+    // world's tick. Does nothing once the level is finished. Returns true when
     // anything changed. A step without a move is folded into the previous
     // undo entry, so undo goes back a player move at a time.
     bool step(Dir dir) {
         events_.clear();
-        if (solved_)
+        if (finished_)
             return false;
         if (dir == Dir::None && !rules_->ticks_without_input())
             return false;
@@ -121,6 +130,11 @@ class Game {
         solved_ = rules_->solved(level_, state_);
         if (solved_ && !was)
             events_.push_back({Event::Type::Solved});
+        else if (!solved_ && was)
+            events_.push_back({Event::Type::Unsolved});
+        finished_ = rules_->finished(level_, state_);
+        if (finished_ && level_.has_way_out())
+            events_.push_back({Event::Type::Left, kEmpty, state_.meta.player, state_.meta.player});
     }
 
     const Rules *rules_;
@@ -131,6 +145,7 @@ class Game {
     History history_;
     Events events_;
     bool solved_ = false;
+    bool finished_ = false;
 };
 
 } // namespace gridpuzzle

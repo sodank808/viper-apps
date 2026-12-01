@@ -19,7 +19,9 @@ struct Event {
         PlayerBumped,  // tried to move from `from` toward `to` and couldn't
         ObjectMoved,   // `kind` from -> to
         ObjectRemoved, // `kind` at `from` (collected, fell in a hole, ...)
-        Solved,
+        Solved,        // the level's goals are met (an exit door opens)
+        Unsolved,      // they aren't any more (an exit door shuts again)
+        Left,          // the player walked into the exit or open door at `to`
     };
     Type type;
     uint8_t kind = kEmpty;
@@ -57,10 +59,49 @@ class Rules {
     virtual bool solved(const Level &level, const State &state) const = 0;
 
     // Whether something moving in `dir` may enter `p`, ignoring objects on
-    // it. By default anything but walls and the void.
+    // it. By default anything but walls, doorways and the void.
     virtual bool enterable(const Level &level, Pos p, Dir /*dir*/) const {
         const uint8_t f = level.floor_at(p);
-        return f != tile::Void && f != tile::Wall;
+        return f != tile::Void && f != tile::Wall && f != tile::Door;
+    }
+
+    // Doors. An entrance is open while the player stands in it, so it shuts
+    // behind them for good once they step in (until undo or restart). An
+    // exit is open while the level is solved. An open door always is.
+    bool door_open(const Level &level, const State &state, const Door &door) const {
+        switch (door.kind) {
+        case Door::Kind::Entrance:
+            return state.meta.player == door.pos;
+        case Door::Kind::Exit:
+            return solved(level, state);
+        case Door::Kind::Open:
+            return true;
+        }
+        return false;
+    }
+
+    // Whether the player moving in `dir` may enter `p`, ignoring objects: as
+    // enterable(), and through an open doorway on the way out
+    bool player_can_enter(const Level &level, const State &state, Pos p, Dir dir) const {
+        if (level.floor_at(p) == tile::Door) {
+            const Door *door = level.door_at(p);
+            return door && door->kind != Door::Kind::Entrance && door->out == dir &&
+                   door_open(level, state, *door);
+        }
+        return enterable(level, p, dir);
+    }
+
+    // The door the player has left by (stands in an exit or open door), or
+    // nullptr
+    static const Door *left_by(const Level &level, const State &state) {
+        const Door *door = level.door_at(state.meta.player);
+        return door && door->kind != Door::Kind::Entrance ? door : nullptr;
+    }
+
+    // Done with the level: left it, for a level with a way out; solved it,
+    // for one without
+    bool finished(const Level &level, const State &state) const {
+        return level.has_way_out() ? left_by(level, state) != nullptr : solved(level, state);
     }
 
     // Helpers for rule sets
