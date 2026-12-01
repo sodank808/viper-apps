@@ -264,10 +264,18 @@ TEST_CASE("Duke Nukem 3D's buttons play, and it saves and loads",
     }
     REQUIRE(app_storage::erase_app_data(kBundle));
     open_to_menu();
+    // The menu has music (the GRP's MIDI on the emulated OPL2, with its
+    // D3DTIMBR.TMB instruments), and nothing else makes a sound there: at
+    // the game's default volume (64 of 255) it's quiet, but not silence
+    CHECK(status().music);
+    const int menu_music = hear(60);
+    INFO("the menu's loudest " << menu_music);
+    CHECK(menu_music > 50);
     start_e1l1();
     const auto start = status();
     INFO("at " << start.x << "," << start.y << "," << start.z << " facing " << start.ang);
     CHECK(start.weapon == 1); // the pistol
+    CHECK(start.music); // the level's song
     CHECK(start.health == 100);
 
     // Up walks, Left turns, L strafes

@@ -23,6 +23,7 @@ struct Status {
     int weapon = 0, ammo = 0;    // what it holds,
     int health = 0;
     int map = 0;          // and whether the map shows
+    bool music = false;   // a song is playing
     std::string save_dir; // where the config and saved games go
     uint32_t frames = 0;  // frames shown
     size_t heap_used = 0; // the engine's memory

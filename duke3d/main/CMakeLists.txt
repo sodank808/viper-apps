@@ -1,8 +1,9 @@
 # engine/ is the Build engine and game/ the Duke Nukem 3D game, both from
 # Chocolate Duke3D by way of jkirsons' ESP32 port; audiolib/ is the Apogee
-# Sound System's mixer. The rest is the app around them. See ../README.md.
-idf_component_register(SRC_DIRS "." "engine" "game" "audiolib"
-                       INCLUDE_DIRS "." "engine" "game" "audiolib")
+# Sound System's mixer; music/ is Chocolate Doom's OPL music player, as
+# Viper's Doom has it. The rest is the app around them. See ../README.md.
+idf_component_register(SRC_DIRS "." "engine" "game" "audiolib" "music"
+                       INCLUDE_DIRS "." "engine" "game" "audiolib" "music")
 
 # The engine is speed-bound (the renderer's inner loops), so it's built for
 # speed over the ELF apps' default -Os; this comes after it, so it wins.
@@ -29,7 +30,8 @@ set(engine_options
 if(CMAKE_C_COMPILER MATCHES "xtensa")
     list(APPEND engine_options -U__INT32_TYPE__ -D__INT32_TYPE__=int)
 endif()
-file(GLOB engine_srcs ${CMAKE_CURRENT_SOURCE_DIR}/engine/*.c)
+# (The music player too: dbopl works out every sample)
+file(GLOB engine_srcs ${CMAKE_CURRENT_SOURCE_DIR}/engine/*.c ${CMAKE_CURRENT_SOURCE_DIR}/music/*.c)
 set_source_files_properties(${engine_srcs} PROPERTIES COMPILE_OPTIONS "${engine_options}")
 # The game's logic and the sound mixer run 30 times a second, not for every
 # pixel: built for size (-Os, after -O2 above, so it wins), they leave the

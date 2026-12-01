@@ -125,6 +125,8 @@ int duke_sound_render(int16_t *mono, int count)
 		page_left -= n;
 		done += n;
 	}
+	/* The music, on top (audiolib/music.c) */
+	duke_music_render(mono, count, sample_rate);
 	return 1;
 }
 

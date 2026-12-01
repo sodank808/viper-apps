@@ -62,7 +62,7 @@ target_sources(viper_sim_app_tests PRIVATE ${VIPER_PUBLIC_APPS}/genesis/tests/te
 target_include_directories(viper_sim_app_tests PRIVATE ${VIPER_PUBLIC_APPS}/genesis/main
     ${VIPER_ROOT}/sim/tests/roms/genesis)
 
-# Duke Nukem 3D: its engine, game and audiolib are 1996 C in three folders
+# Duke Nukem 3D: its engine, game, audiolib and music player are C in four folders
 # (duke3d/main/CMakeLists.txt builds them so for the device): the sim compiles
 # them with the same include folders, the header each file includes first
 # (duke_prefix.h: the names' prefix, the C library calls routed to the app),
@@ -70,10 +70,11 @@ target_include_directories(viper_sim_app_tests PRIVATE ${VIPER_PUBLIC_APPS}/gene
 set(duke3d_main ${VIPER_PUBLIC_APPS}/duke3d/main)
 if(EXISTS ${duke3d_main}/duke_app.cpp AND EXISTS ${VIPER_PUBLIC_APPS}/duke3d/info.json)
     file(GLOB duke3d_vendored CONFIGURE_DEPENDS ${duke3d_main}/engine/*.c ${duke3d_main}/game/*.c
-         ${duke3d_main}/audiolib/*.c)
+         ${duke3d_main}/audiolib/*.c ${duke3d_main}/music/*.c)
     set_property(SOURCE ${duke3d_vendored} ${duke3d_main}/duke_libc.c TARGET_DIRECTORY system
                  APPEND PROPERTY INCLUDE_DIRECTORIES
-                 ${duke3d_main}/engine ${duke3d_main}/game ${duke3d_main}/audiolib)
+                 ${duke3d_main}/engine ${duke3d_main}/game ${duke3d_main}/audiolib
+                 ${duke3d_main}/music)
     set_property(SOURCE ${duke3d_vendored} TARGET_DIRECTORY system APPEND PROPERTY COMPILE_OPTIONS
         -std=gnu17 -w -include duke_prefix.h
         -Wno-error=int-conversion -Wno-error=incompatible-pointer-types

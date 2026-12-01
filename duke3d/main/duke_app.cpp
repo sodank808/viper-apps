@@ -435,15 +435,13 @@ void *engine_main(void *) {
         duke_tables_alloc();
 
         // The game looks for duke3d*.grp in its -game_dir, and keeps its
-        // config and saved games in -save_dir (the data folder). No music yet
-        // (/nm): DESIGN.md's phase 6
+        // config and saved games in -save_dir (the data folder)
         // (In g, not here: the engine leaves with longjmp(), which would skip
         // these vectors' destructors)
         g->args = {"duke3d", "-game_dir", g->data_dir};
         if (!g->save_dir.empty()) {
             g->args.insert(g->args.end(), {"-save_dir", g->save_dir});
         }
-        g->args.insert(g->args.end(), {"/nm"});
         // More, as DOS players gave them: the words of duke3d.args beside
         // the GRP (README.md), e.g. "/v1 /l3" to start E1L3
         if (FILE *f = fopen((g->data_dir + "/duke3d.args").c_str(), "r")) {
@@ -749,6 +747,7 @@ duke3d::Status duke3d::status() {
         s.map = pl.map;
     }
     s.save_dir = g->save_dir;
+    s.music = duke_music_playing() != 0;
     s.frames = g->frames;
     s.heap_used = duke_heap_used();
     s.heap_peak = duke_heap_peak();

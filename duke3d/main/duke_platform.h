@@ -109,6 +109,12 @@ void duke_memory_stats(duke_memory_stats_t *stats);
 // 16-bit mono at duke_sound_rate() (0 until the game starts its sound)
 int duke_sound_render(int16_t *mono, int count);
 unsigned duke_sound_rate(void);
+// The music's next `count` samples at `rate`, added to `mono` (audiolib/
+// music.c: the game's MIDI songs on an emulated OPL2); duke_sound_render()
+// calls it
+void duke_music_render(int16_t *mono, int count, unsigned rate);
+// Whether a song is playing (and not paused or silent), for the tests
+int duke_music_playing(void);
 // The ring the audio tap reads (duke_sound.cpp): set up with the app, filled
 // on the engine's thread each time it hands loop() the turn
 void duke_sound_start(void);

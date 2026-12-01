@@ -1,6 +1,6 @@
 # Duke Nukem 3D
 
-Status: work in progress. It plays on a device (a Viper Proto1) and in the simulator, with every control on the buttons, saved games in the data folder and sound effects, at 22 to 45 frames a second in E1, but no music yet. Current as of 2026-11-30.
+Status: work in progress. It plays on a device (a Viper Proto1) and in the simulator, with every control on the buttons, saved games in the data folder, sound effects and music, at 22 to 45 frames a second in E1. Current as of 2026-12-01.
 
 Duke Nukem 3D as an ELF app: the Build engine and the game from [Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D), by way of [jkirsons' ESP32 port](https://github.com/jkirsons/Duke3D), with Viper's platform in place of SDL. It's meant to play the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5).
 
@@ -39,7 +39,8 @@ To start somewhere else, put the game's command-line switches in a file `duke3d.
   - `viper_compat.h` is the platform header (`platform.h` includes it), in place of the ESP32 port's `esp32_compat.h`. `duke_attr.h` stands in for ESP-IDF's `esp_attr.h`, and `duke_sdl.h` for the few SDL calls left in the game.
   - `mmulti.c` and `network.c` are the network play the game links against; Viper plays alone.
 - `main/game/`: the game (Chocolate Duke3D's, with jkirsons' changes). `duke_hooks.c` is Viper's: what the app reads of the game's state.
-- `main/audiolib/`: the Apogee Sound System's mixer (multivoc), for sound effects. `dsl.c`, its output driver, hands the mixer's pages to `duke_sound.cpp`. The app starts the game with music off (`/nm`) until DESIGN.md's phase 6.
+- `main/audiolib/`: the Apogee Sound System's mixer (multivoc), for sound effects. `dsl.c`, its output driver, hands the mixer's pages to `duke_sound.cpp`, with the music added. `music.c` is the music: the game's `MUSIC_` calls, and the GRP's `D3DTIMBR.TMB` instruments converted for the player (below).
+- `main/music/`: Chocolate Doom's OPL MIDI player (a MIDI file reader, the OPL voices, and DOSBox's OPL emulator, dbopl), as Viper's Doom app has it (`../doom/main/prboom/`), with its prboom headers replaced by `music_port.h`.
 - `main/duke_app.cpp`: the app (`viper_app_t`), the engine's thread and the turn between it and `loop()`, video, input and the simulator's restarts.
 - `main/duke_libc.c`: POSIX files over `FILE *`, `rand()`, the clock, `atof()`, and `exit()`, which returns to the app.
 - `main/duke_sound.cpp`: the sound's ring between the engine's thread and the audio tap (below).
@@ -59,6 +60,7 @@ The app links with `-z nocombreloc` (`CMakeLists.txt`). Duke makes more than 254
 - **Memory.** The engine's big tables (`wall`, `sprite`, `hittype`, `script`, ...: 1.35 MB) are pointers, allocated at startup from an arena over the 2 MB the firmware lends (`viper_memory_scratch()`), and so is everything the engine `malloc()`s, except the tile cache, which comes from the heap: as much as leaves the system 512 KB of PSRAM, up to 1.5 MB (960 KB on a Proto1), or what the arena has left if that's more (`duke_memory_cache_alloc()`). The heap is behind the arena while 256 KB of PSRAM stays free. So the app's own image is 770 KB (518 KB of code), and closing it frees everything, wherever the engine was. DESIGN.md's "Memory budget" has the numbers and how they came down.
 - **Sound.** The game plays its sound effects through the Apogee Sound System's mixer (`main/audiolib/`, 8 voices, 16-bit mono at 11 kHz; `config.c` sets these whatever the saved config says). The mixer runs on the engine's thread each time it hands `loop()` the turn: `duke_sound_fill()` mixes into a ring up to 120 ms ahead of the audio tap, which reads it at the device's rate. While the tap isn't being called (in the simulator's tests, between the frames they listen to), it mixes the time that has passed instead, dropping what nobody read, since the game waits in places for a sound to end (the skill menu's). The sound effects' volume starts at the game's default, 64 of 255, which is quiet; the Sound menu raises it.
 - **The game's clock** is the app's, less the time the engine spends reading the GRP (`kread()` is timed). A level's first frames read a few megabytes of tiles from the SD card, and the game would otherwise play those seconds all at once on the next frame: in E1L3, which starts in the electric chair, that killed the player before the first frame was shown. A tile read mid-level is a short pause instead of a jump ahead.
+- **Music.** The songs are MIDI files in the GRP; the original played them on an Adlib's OPL2 with its own instruments, `D3DTIMBR.TMB` (256 of Apogee's 13-byte timbres: the General MIDI programs, then the drums by key). `music.c` converts those to the player's GENMIDI layout when the game loads them (a program's note is played at its key plus the timbre's transpose, a drum at its transpose), and the player renders the song at the sound effects' rate, 11 kHz, which `dsl.c` adds to each page the mixer hands out. So it's on the engine's thread too. Its volume is the game's (0 to 255, the Music Volume setting), which starts at 64: quiet, as the sound effects are. It costs about 2 ms a frame on a Proto1.
 - **Files.** Every file the engine opens is listed (`duke_libc.c`), so closing the app closes them.
 - **Leaving.** `Error()` and `exit()` go back to the top of the engine's thread with `longjmp()`. An error's message is shown until a button is pressed.
 
@@ -91,6 +93,7 @@ VIPER_SIM_DUKE3D_GRP=/path/to/DUKE3D.GRP ./build-sim/tests/viper_sim_app_boot_te
 - The game (`main/game/`) is under the GNU General Public License, version 2 (`main/game/LICENSE`), as 3D Realms released it. Fabien Sanglard's Chocolate Duke3D changes have his permission to use (chocolate_duke3D issue 48).
 - The Build engine (`main/engine/`) is under Ken Silverman's Build license (`main/engine/BUILDLIC.txt`): free for non-commercial use, with credit. "Build Engine & Tools" Copyright (c) 1993-1997 Ken Silverman.
 - The Apogee Sound System (`main/audiolib/`) is under the GNU General Public License, version 2 (`main/audiolib/LICENSE`).
+- The music player (`main/music/`) is Chocolate Doom's and DOSBox's, under the GNU General Public License, version 2 or later (`main/music/COPYING`), as in Viper's Doom app (`../doom/`).
 - The app's own files (`main/duke_*`) are under the GNU General Public License, version 2, as the game they run.
 
 "Duke Nukem" is a registered trademark of Gearbox Software; "Duke Nukem 3D" is copyright 3D Realms.
@@ -119,4 +122,6 @@ The game's logic runs at 30 Hz either way. After a level's first seconds the log
 
 `viperctl profile --task aux_display_tex` samples the engine's thread (it takes the firmware's thread name). The app logs where its code is (`duke3d: code at 0x... (create)`), and an unstripped link of the same objects names the samples: in `build/`, the link command `idf.py elf` runs without `-Wl,--strip-all -Wl,--strip-debug`, which gives the same `.text` (check with `objcopy -j .text` and `cmp`). A sample at `pc` is at `pc - logged + nm(create)` there. About a quarter of the samples are at `0x400559e0`, called from `vPortExitCritical()`: that's the engine thread waiting while `loop()` shows its frame (it runs at priority 1 and gives up the processor the moment it hands the turn over), not work of its own.
 
-Not yet: music (DESIGN.md's phase 6). Boards without X and Y can't jump or crouch yet (Wolfenstein 3D's double presses would do).
+Music plays on a Proto1 (heard 2026-12-01), the title's and each level's song, with E1L1's opening at 35 to 36 frames a second (38 without it).
+
+Boards without X and Y can't jump or crouch yet (Wolfenstein 3D's double presses would do).

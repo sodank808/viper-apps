@@ -1,6 +1,6 @@
 # Duke Nukem 3D: the port's plan
 
-Status: in progress. Phases 0 to 5 are done: the game plays on a device (a Viper Proto1) and in the simulator, with its controls on the buttons, saves in the data folder and sound effects, at 22 to 45 frames a second in E1. Current as of 2026-11-30.
+Status: in progress. Phases 0 to 6 are done: the game plays on a device (a Viper Proto1) and in the simulator, with its controls on the buttons, saves in the data folder, sound effects and music, at 22 to 45 frames a second in E1. Current as of 2026-12-01.
 
 This plan ports Duke Nukem 3D to Viper as an ELF app on the SD card, the way Doom ([`../doom/`](../doom/)) and Wolfenstein 3D ([`../wolf3d/`](../wolf3d/)) are. It plays the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5). It doesn't attempt EDuke32's features (Polymost, mods, CON extensions).
 
@@ -55,7 +55,7 @@ Build costs more per pixel than Doom. Sloped floors use `slopevlin`'s per-pixel 
 ## Sound
 
 - **Sound effects:** audiolib's multivoc mixes up to 8 voices of the GRP's VOC and WAV sounds into a ring ahead of the audio tap, which reads it at the device's rate, as Wolfenstein's does. Its output driver (`audiolib/dsl.c`) runs the mixer a page at a time when `duke_sound.cpp` asks for samples, on the engine's thread at each turn, and the ring also advances with the clock when nothing reads it, because the game busy-waits for some sounds to end (README.md, "Sound").
-- **Music:** the ESP32 ports have none. Duke's songs are standard MIDI files in the GRP, and the original played them on an OPL2 through `al_midi.c` with the General MIDI bank in `gmtimbre.c`. Use Doom's or Wolfenstein's OPL (dbopl) with that bank. Two apps here already carry a copy of dbopl; a third is a reason to share it (a library in the SDK).
+- **Music:** the ESP32 ports have none. Duke's songs are standard MIDI files in the GRP, and the original played them on an OPL2 through Apogee's `al_midi.c`, with the instruments in the GRP's `D3DTIMBR.TMB` (the plan expected `gmtimbre.c`, which isn't in this tree; the GRP's bank is the one the game registers). Phase 6 plays them with Doom's OPL MIDI player and that bank (README.md, "How it runs"). Doom, Wolfenstein 3D and this app now each carry dbopl, and Doom and this app the whole player: a reason to make it a library in the SDK.
 
 ## Input
 
@@ -91,7 +91,7 @@ Each phase is its own commit, made when it's verified.
    - **The game's clock leaves out reading the GRP** (README.md, "How it runs"): a level's first frames read megabytes of tiles, and the game played those seconds at once.
    - Not done, and why: the hot loops are a few dozen instructions each, so they stay in the instruction cache, and their time goes to texture, palette and screen accesses in PSRAM; running them from IRAM (`.shared_iram`, which needs memory protection off) wouldn't change that. `.shared_dram` for the palette tables is still open, as is 320x240 (the frame rate in E1L3 says not yet: 20% more pixels).
    - Fixed on the way: the tilted view (when the player is hit or dies) draws into a 320x320 tile, and `setviewtotile()` wrote 80 entries past `ylookup[]` (sized for 240 rows since phase 2), over the `sprite[]` pointer: the next frame crashed. `MAXYDIM` is 320 now, and the play test tilts the view (ASan caught the overflow before the fix).
-6. **Music.** MIDI through dbopl with the `gmtimbre` bank. Done when E1's music plays alongside sound effects without frame drops.
+6. **Music (done).** The GRP's MIDI songs on Chocolate Doom's OPL player (`main/music/`, from Viper's Doom), with `D3DTIMBR.TMB` converted to its GENMIDI layout (`audiolib/music.c`, in place of the `nomusic.c` stubs), mixed into the sound effects at 11 kHz. Heard on a Proto1 with sound effects; E1L1's opening 35 to 36 frames a second, from 38. The play test checks the menu's music is heard and E1L1 starts its song. Found on the way: Doom's copy of dbopl keeps its tables in memory Doom's app allocates (`doom_statics.cpp`), so here they're arrays; the player's volume has 16 steps, which put the game's default (64 of 255) at 3, so it takes 0 to 127 now (`I_OPL_SetMusicVolumeFine()`); and configs saved while the app passed `/nm` say music off (the test device's was edited by hand, as for sound in phase 4).
 7. **Polish.** Haptics (damage and firing, as Doom does), the icon, a way to fetch the shareware GRP (as Wolfenstein's `fetch_shareware.sh` does), and screenshots for the PR. Cutscenes (`animlib`) only if the memory allows.
 
 ## Open questions
