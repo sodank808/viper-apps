@@ -23,9 +23,13 @@
 #define MAXSTATUS 1024
 #define MAXPLAYERS 16
 /* Viper: the screen modes are 320x200 and 320x240 (display.c), so the
-   per-column and per-row tables are sized for those (was 1600x1200) */
+   per-column and per-row tables are sized for those (was 1600x1200). Rows
+   go to 320, not 240: the tilted screen (game.c's displayrooms()) draws into
+   a 320x320 tile, and setviewtotile() fills ylookup[] for all its rows. At
+   240 that wrote 80 entries past ylookup[], over the sprite[] pointer, and
+   the next frame crashed */
 #define MAXXDIM 320
-#define MAXYDIM 240
+#define MAXYDIM 320
 #define MAXPALOOKUPS 256
 #define MAXPSKYTILES 256
 #define MAXSPRITESONSCREEN 1024

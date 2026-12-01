@@ -1,6 +1,6 @@
 # Duke Nukem 3D
 
-Status: work in progress. It plays on a device (a Viper Proto1) and in the simulator, with every control on the buttons, saved games in the data folder and sound effects, but no music yet. Current as of 2026-11-23.
+Status: work in progress. It plays on a device (a Viper Proto1) and in the simulator, with every control on the buttons, saved games in the data folder and sound effects, at 22 to 45 frames a second in E1, but no music yet. Current as of 2026-11-30.
 
 Duke Nukem 3D as an ELF app: the Build engine and the game from [Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D), by way of [jkirsons' ESP32 port](https://github.com/jkirsons/Duke3D), with Viper's platform in place of SDL. It's meant to play the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5).
 
@@ -28,6 +28,8 @@ Select is a chord, not a button to hold: press it with the other button, briefly
 
 Saved games and the config are in the app's data folder (`data/app.viper.duke3d/` on fatfs or the SD card). A new save is named for its level ("E1L1"), so A saves it at once; there's no keyboard to type a name. The app takes B for the game (`viper_app_handle_back(1)`), so it closes from the game's own Quit, or by holding Select; either way the game writes its config first.
 
+To start somewhere else, put the game's command-line switches in a file `duke3d.args` beside the GRP, as DOS players typed them: `/v1 /l3` starts E1L3, and `/s2` picks the skill. The app adds them after its own.
+
 ## Layout
 
 - `main/engine/`: the Build engine, from jkirsons/Duke3D at 4118f74 (2018-12-17). Every change is marked `Viper:`.
@@ -54,8 +56,9 @@ The app links with `-z nocombreloc` (`CMakeLists.txt`). Duke makes more than 254
 
 - **The engine's thread.** Duke's code waits where it pleases (a fade, a menu waiting for a key, the next tic), as DOS programs did. So it runs on a thread of its own and hands the turn to `loop()` wherever it would wait: when it shows a frame (`_nextpage()`), when it idles for a key (`_idle()`), and when it spins on the clock. The clock (`totalclock`, from `duke_ticks_ms()`) is the frames' time, which moves only between turns, so a loop like `while (totalclock < t) getpackets();` would spin forever. Instead, when the engine reads the clock more than `kClockReadsPerWait` times in one turn without showing a frame, it's waiting, and it gets the next frame's time. Counting reads rather than measuring time keeps the simulator's tests on simulated time.
 - **Video.** The engine draws a 320x200 8-bit screen (320x240 is offered too); `loop()` copies it to an indexed frame with the game's palette, which the display stretches to the screen.
-- **Memory.** The engine's big tables (`wall`, `sprite`, `hittype`, `script`, ...: 1.35 MB) are pointers, allocated at startup from an arena over the 2 MB the firmware lends (`viper_memory_scratch()`), and so is everything the engine `malloc()`s, the tile cache included, which takes what the arena has left (375 KB on a device). The heap is behind the arena while 256 KB of PSRAM stays free. So the app's own image is 770 KB (518 KB of code), and closing it frees everything, wherever the engine was. DESIGN.md's "Memory budget" has the numbers and how they came down.
+- **Memory.** The engine's big tables (`wall`, `sprite`, `hittype`, `script`, ...: 1.35 MB) are pointers, allocated at startup from an arena over the 2 MB the firmware lends (`viper_memory_scratch()`), and so is everything the engine `malloc()`s, except the tile cache, which comes from the heap: as much as leaves the system 512 KB of PSRAM, up to 1.5 MB (960 KB on a Proto1), or what the arena has left if that's more (`duke_memory_cache_alloc()`). The heap is behind the arena while 256 KB of PSRAM stays free. So the app's own image is 770 KB (518 KB of code), and closing it frees everything, wherever the engine was. DESIGN.md's "Memory budget" has the numbers and how they came down.
 - **Sound.** The game plays its sound effects through the Apogee Sound System's mixer (`main/audiolib/`, 8 voices, 16-bit mono at 11 kHz; `config.c` sets these whatever the saved config says). The mixer runs on the engine's thread each time it hands `loop()` the turn: `duke_sound_fill()` mixes into a ring up to 120 ms ahead of the audio tap, which reads it at the device's rate. While the tap isn't being called (in the simulator's tests, between the frames they listen to), it mixes the time that has passed instead, dropping what nobody read, since the game waits in places for a sound to end (the skill menu's). The sound effects' volume starts at the game's default, 64 of 255, which is quiet; the Sound menu raises it.
+- **The game's clock** is the app's, less the time the engine spends reading the GRP (`kread()` is timed). A level's first frames read a few megabytes of tiles from the SD card, and the game would otherwise play those seconds all at once on the next frame: in E1L3, which starts in the electric chair, that killed the player before the first frame was shown. A tile read mid-level is a short pause instead of a jump ahead.
 - **Files.** Every file the engine opens is listed (`duke_libc.c`), so closing the app closes them.
 - **Leaving.** `Error()` and `exit()` go back to the top of the engine's thread with `longjmp()`. An error's message is shown until a button is pressed.
 
@@ -94,6 +97,26 @@ VIPER_SIM_DUKE3D_GRP=/path/to/DUKE3D.GRP ./build-sim/tests/viper_sim_app_boot_te
 
 ## On a device
 
-On a Viper Proto1 (firmware 30c765d9 and 4ca737da) it loads in 830 ms, opens the main menu, starts E1L1 in about 7 seconds, and walks, turns, jumps, fires, saves and loads, while the OS's loop runs 24 to 25 frames a second; 1.4 MB of PSRAM stays free. With sound effects (phase 4) the mixer starts at 11 kHz with 8 voices and play stays at 25 frames a second. Closing it frees everything but one 58-byte allocation the loader reports and frees: the engine thread's bookkeeping, as far as can be told (the firmware doesn't export `pthread_attr_destroy()`).
+On a Viper Proto1 (firmware 30c765d9 and 4ca737da) it loads in 830 ms, opens the main menu, starts E1L1 in about 7 seconds, and walks, turns, jumps, fires, saves and loads, while the OS's loop runs 24 to 25 frames a second; 1.4 MB of PSRAM stays free. With sound effects (phase 4) the mixer starts at 11 kHz with 8 voices. Closing it frees everything but one 58-byte allocation the loader reports and frees: the engine thread's bookkeeping, as far as can be told (the firmware doesn't export `pthread_attr_destroy()`).
 
-Not yet: music, and the engine's own frame rate (DESIGN.md's phases 5 and 6). The sound effects have been heard on a Proto1 (2026-11-30), with the ring 120 ms ahead of the tap. The mixer works in floating point (`double`), which the S3 does in software; phase 5's profile will show what it costs. Boards without X and Y can't jump or crouch yet (Wolfenstein 3D's double presses would do).
+The sound effects have been heard on a Proto1 (2026-11-30), with the ring 120 ms ahead of the tap.
+
+The engine's frame rate on a Proto1 (firmware c2535450), from the app's log line (`duke3d: N fps, engine N ms a turn, ... tiles read`, every 5 s), turning and walking in each level's opening area (each started with `duke3d.args`), and in a fight in E1L1:
+
+| Where | Frames a second | Engine time a frame |
+| --- | --- | --- |
+| E1L1, the opening rooftop | 38 | 18.6 ms |
+| E1L1, a fight (several enemies, explosions) | 35 to 39 | 18 to 20 ms |
+| E1L2 | 45 | 14.6 ms |
+| E1L3 (the slowest found) | 26 | 31 ms |
+| E1L4 | 40 | 17 ms |
+| E1L5 | 28 | 28.5 ms |
+| E1L6 | 42 | 16.5 ms |
+
+The game's logic runs at 30 Hz either way. After a level's first seconds the log shows no tiles read again in the same place; new ones are read as they come into view (a few KB each), and each costs that frame a few tens of milliseconds.
+
+### Profiling on a device
+
+`viperctl profile --task aux_display_tex` samples the engine's thread (it takes the firmware's thread name). The app logs where its code is (`duke3d: code at 0x... (create)`), and an unstripped link of the same objects names the samples: in `build/`, the link command `idf.py elf` runs without `-Wl,--strip-all -Wl,--strip-debug`, which gives the same `.text` (check with `objcopy -j .text` and `cmp`). A sample at `pc` is at `pc - logged + nm(create)` there. About a quarter of the samples are at `0x400559e0`, called from `vPortExitCritical()`: that's the engine thread waiting while `loop()` shows its frame (it runs at priority 1 and gives up the processor the moment it hands the turn over), not work of its own.
+
+Not yet: music (DESIGN.md's phase 6). Boards without X and Y can't jump or crouch yet (Wolfenstein 3D's double presses would do).

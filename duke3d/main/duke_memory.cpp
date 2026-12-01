@@ -44,6 +44,14 @@ constexpr size_t kOwnArenaSizes[] = {3u << 20, 2u << 20, 1536u << 10, 1u << 20};
 // What the tile cache leaves free in the arena, for what the engine allocates
 // after it (a level's allocations, the sound's buffers)
 constexpr size_t kCacheHeadroom = 192 * 1024;
+// The tile cache can come from the heap instead, when that gives it more: as
+// much as leaves the system this much PSRAM (the heap's reserve, and what it
+// allocates while the game plays: the SD card's buffers, the screen), up to
+// kCacheHeapMost. More than the art in view at once stops the cache
+// rereading tiles from the SD card in the middle of a level (DESIGN.md's
+// phase 5)
+constexpr uint32_t kCacheHeapLeave = 512 * 1024;
+constexpr size_t kCacheHeapMost = 1536 * 1024;
 
 struct Arena {
     void *raw = nullptr; // what malloc() gave, for an arena of our own
@@ -297,6 +305,37 @@ void *duke_realloc(void *ptr, size_t size) {
         duke_free(ptr);
     }
     return p;
+}
+
+void *duke_memory_cache_alloc(size_t *size, size_t most) {
+    // The arena's largest block, less what the engine allocates after
+    size_t arena = duke_memory_cache_size();
+    // Or a heap block, which leaves the system kCacheHeapLeave
+    size_t heap = 0;
+    uint32_t free_bytes = 0;
+    if (viper_memory(VIPER_MEMORY_PSRAM, &free_bytes, nullptr) &&
+        free_bytes > kCacheHeapLeave + kHeapReserve) {
+        heap = std::min<size_t>(free_bytes - kCacheHeapLeave, kCacheHeapMost);
+    }
+    heap = std::min(heap, most);
+    arena = std::min(arena, most);
+    if (heap > arena) {
+        // (free bytes aren't one block: smaller until one fits)
+        for (size_t try_size = heap & ~size_t(0xffff); try_size > arena; try_size -= 0x10000) {
+            if (void *p = heap_alloc(try_size)) {
+                *size = try_size;
+                return p;
+            }
+        }
+    }
+    for (size_t try_size = arena; try_size >= 0x10000; try_size -= 0x10000) {
+        if (void *p = arena_alloc(try_size)) {
+            *size = try_size;
+            return p;
+        }
+    }
+    *size = 0;
+    return nullptr;
 }
 
 size_t duke_memory_cache_size(void) {

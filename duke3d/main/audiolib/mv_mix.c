@@ -369,19 +369,20 @@ void MV_MixFPMono8( uint32_t position,
    uint32_t rate, const char *start, uint32_t length )
 {
 	const unsigned char *src;
-	double *dest;
+	float *dest;
 	unsigned int i;
 
 	src = (const unsigned char *)start;
-	dest = (double *)MV_MixDestination;
+	dest = (float *)MV_MixDestination;
+
+	/* Viper: the volume's scale once, not per sample (and float, not
+	   double: the S3 has a single-precision FPU, and does double in
+	   software) */
+	const float scale = (float)MV_LeftVolume / (float)MV_MaxVolume / (float)0x8000;
 
 	for (i = 0; i < length; i++) {
 		int s = MV_cubic8to16(src, position, rate);
-		double out;
-		
-		out = (double)s * (double)MV_LeftVolume / (double)MV_MaxVolume;
-		out = out / ((double)0x8000);
-		*dest += out;
+		*dest += (float)s * scale;
 
 		position += rate;
 		dest += MV_Channels;
@@ -395,20 +396,20 @@ void MV_MixFPStereo8( uint32_t position,
    uint32_t rate, const char *start, uint32_t length )
 {
 	const unsigned char *src;
-	double *dest;
+	float *dest;
 	unsigned int i;
 	
 	src = (const unsigned char *)start;
-	dest = (double *)MV_MixDestination;
+	dest = (float *)MV_MixDestination;
 
 	for (i = 0; i < length; i++) {
 		int s = MV_cubic8to16(src, position, rate);
-		double left, right;
+		float left, right;
 		
-		left = (double)MV_LeftVolume * (double)s / (double)MV_MaxVolume;
-		left = left / ((double)0x8000);
-		right = (double)(MV_RightVolume * s) / MV_MaxVolume;
-		right = right / ((double)0x8000);
+		left = (float)MV_LeftVolume * (float)s / (float)MV_MaxVolume;
+		left = left / ((float)0x8000);
+		right = (float)(MV_RightVolume * s) / MV_MaxVolume;
+		right = right / ((float)0x8000);
 		dest[0] += left;
 		dest[1] += right;
 
@@ -425,19 +426,18 @@ void MV_MixFPMono16( uint32_t position,
    uint32_t rate, const char *start, uint32_t length )
 {
 	const short *src;
-	double *dest;
+	float *dest;
 	unsigned int i;
 
 	src = (const short *)start;
-	dest = (double *)MV_MixDestination;
+	dest = (float *)MV_MixDestination;
+
+	/* Viper: as MV_MixFPMono8() */
+	const float scale = (float)MV_LeftVolume / (float)MV_MaxVolume / (float)0x8000;
 
 	for (i = 0; i < length; i++) {
 		int s = MV_cubic16(src, position, rate);
-		double out;
-		
-		out = (double)s * (double)MV_LeftVolume / (double)MV_MaxVolume;
-		out = out / ((double)0x8000);
-		*dest += out;
+		*dest += (float)s * scale;
 
 		position += rate;
 		dest += MV_Channels;
@@ -451,20 +451,20 @@ void MV_MixFPStereo16( uint32_t position,
    uint32_t rate, const char *start, uint32_t length )
 {
 	const short *src;
-	double *dest;
+	float *dest;
 	unsigned int i;
 	
 	src = (const short *)start;
-	dest = (double *)MV_MixDestination;
+	dest = (float *)MV_MixDestination;
 
 	for (i = 0; i < length; i++) {
 		int s = MV_cubic16(src, position, rate);
-		double left, right;
+		float left, right;
 		
-		left = (double)MV_LeftVolume * (double)s / (double)MV_MaxVolume;
-		left = left / ((double)0x8000);
-		right = (double)(MV_RightVolume * s) / MV_MaxVolume;
-		right = right / ((double)0x8000);
+		left = (float)MV_LeftVolume * (float)s / (float)MV_MaxVolume;
+		left = left / ((float)0x8000);
+		right = (float)(MV_RightVolume * s) / MV_MaxVolume;
+		right = right / ((float)0x8000);
 		dest[0] += left;
 		dest[1] += right;
 

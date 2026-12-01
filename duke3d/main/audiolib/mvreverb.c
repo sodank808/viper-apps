@@ -2,7 +2,7 @@
 #include "multivoc.h"
 #include "_multivc.h"
 
-extern double *MV_FooBuffer;
+extern float *MV_FooBuffer;
 extern int MV_BufferSize;
 extern int MV_SampleSize;
 extern int MV_MaxVolume;
@@ -10,7 +10,7 @@ extern int MV_ReverbDelay;
 extern int MV_MixRate;
 extern int MV_Channels;
 
-static double * reverbBuffer = 0;
+static float * reverbBuffer = 0;
 static int delay = 0, CurrAddr;
 
 static	int FB_SRC_A, FB_SRC_B, IIR_DEST_A0, IIR_DEST_A1, ACC_SRC_A0, ACC_SRC_A1, ACC_SRC_B0,
@@ -18,10 +18,10 @@ static	int FB_SRC_A, FB_SRC_B, IIR_DEST_A0, IIR_DEST_A1, ACC_SRC_A0, ACC_SRC_A1,
 		ACC_SRC_C1, ACC_SRC_D0, ACC_SRC_D1, IIR_SRC_B1, IIR_SRC_B0, MIX_DEST_A0,
 		MIX_DEST_A1, MIX_DEST_B0, MIX_DEST_B1;
 	
-static	double IIR_ALPHA, ACC_COEF_A, ACC_COEF_B, ACC_COEF_C, ACC_COEF_D, IIR_COEF, FB_ALPHA, FB_X,
+static	float IIR_ALPHA, ACC_COEF_A, ACC_COEF_B, ACC_COEF_C, ACC_COEF_D, IIR_COEF, FB_ALPHA, FB_X,
 		IN_COEF_L, IN_COEF_R;
 
-static  double iRVBLeft, iRVBRight;
+static  float iRVBLeft, iRVBRight;
 
 static int cnv_offset(int src)
 {
@@ -72,16 +72,16 @@ static void check_buffer()
 		FB_X = 0.646484375;
 		IN_COEF_L = -2.;
 		IN_COEF_R = -2.;
-		if (reverbBuffer) reverbBuffer = (double*) realloc(reverbBuffer, new_delay * sizeof(double));
-		else reverbBuffer = (double*) malloc(new_delay * sizeof(double));
-		memset(reverbBuffer, 0, new_delay * sizeof(double));
+		if (reverbBuffer) reverbBuffer = (float*) realloc(reverbBuffer, new_delay * sizeof(float));
+		else reverbBuffer = (float*) malloc(new_delay * sizeof(float));
+		memset(reverbBuffer, 0, new_delay * sizeof(float));
 		delay = new_delay;
 		CurrAddr = 0;
 	}
 
 }
 
-double g_buffer(int iOff, double *ptr)                          // get_buffer content helper: takes care about wraps
+float g_buffer(int iOff, float *ptr)                          // get_buffer content helper: takes care about wraps
 {
 	int correctDelay = delay;
 	if(!correctDelay)
@@ -99,10 +99,10 @@ double g_buffer(int iOff, double *ptr)                          // get_buffer co
 	{
 		iOff=correctDelay-(0-iOff);
 	}
-	return (double)*(ptr+iOff);
+	return (float)*(ptr+iOff);
 }
 
-void s_buffer(int iOff,double iVal, double *ptr)                // set_buffer content helper: takes care about wraps and clipping
+void s_buffer(int iOff,float iVal, float *ptr)                // set_buffer content helper: takes care about wraps and clipping
 {
 	int correctDelay = delay;
 	if(!correctDelay)
@@ -123,7 +123,7 @@ void s_buffer(int iOff,double iVal, double *ptr)                // set_buffer co
 	*(ptr+iOff)=iVal;
 }
 
-void s_buffer1(int iOff,double iVal, double *ptr)                // set_buffer (+1 sample) content helper: takes care about wraps and clipping
+void s_buffer1(int iOff,float iVal, float *ptr)                // set_buffer (+1 sample) content helper: takes care about wraps and clipping
 {
 	int correctDelay = delay;
 	if(!correctDelay)
@@ -144,19 +144,19 @@ void s_buffer1(int iOff,double iVal, double *ptr)                // set_buffer (
 	*(ptr+iOff)=iVal;
 }
 
-double MixREVERBLeft(double INPUT_SAMPLE_L, double INPUT_SAMPLE_R, double *ptr)
+float MixREVERBLeft(float INPUT_SAMPLE_L, float INPUT_SAMPLE_R, float *ptr)
 {
-	double ACC0,ACC1,FB_A0,FB_A1,FB_B0,FB_B1;
+	float ACC0,ACC1,FB_A0,FB_A1,FB_B0,FB_B1;
 	
-	const double IIR_INPUT_A0 = (g_buffer(IIR_SRC_A0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
-	const double IIR_INPUT_A1 = (g_buffer(IIR_SRC_A1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
-	const double IIR_INPUT_B0 = (g_buffer(IIR_SRC_B0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
-	const double IIR_INPUT_B1 = (g_buffer(IIR_SRC_B1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
+	const float IIR_INPUT_A0 = (g_buffer(IIR_SRC_A0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
+	const float IIR_INPUT_A1 = (g_buffer(IIR_SRC_A1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
+	const float IIR_INPUT_B0 = (g_buffer(IIR_SRC_B0, ptr) * IIR_COEF) + (INPUT_SAMPLE_L * IN_COEF_L);
+	const float IIR_INPUT_B1 = (g_buffer(IIR_SRC_B1, ptr) * IIR_COEF) + (INPUT_SAMPLE_R * IN_COEF_R);
 	
-	const double IIR_A0 = (IIR_INPUT_A0 * IIR_ALPHA) + (g_buffer(IIR_DEST_A0, ptr) * (1.f - IIR_ALPHA));
-	const double IIR_A1 = (IIR_INPUT_A1 * IIR_ALPHA) + (g_buffer(IIR_DEST_A1, ptr) * (1.f - IIR_ALPHA));
-	const double IIR_B0 = (IIR_INPUT_B0 * IIR_ALPHA) + (g_buffer(IIR_DEST_B0, ptr) * (1.f - IIR_ALPHA));
-	const double IIR_B1 = (IIR_INPUT_B1 * IIR_ALPHA) + (g_buffer(IIR_DEST_B1, ptr) * (1.f - IIR_ALPHA));
+	const float IIR_A0 = (IIR_INPUT_A0 * IIR_ALPHA) + (g_buffer(IIR_DEST_A0, ptr) * (1.f - IIR_ALPHA));
+	const float IIR_A1 = (IIR_INPUT_A1 * IIR_ALPHA) + (g_buffer(IIR_DEST_A1, ptr) * (1.f - IIR_ALPHA));
+	const float IIR_B0 = (IIR_INPUT_B0 * IIR_ALPHA) + (g_buffer(IIR_DEST_B0, ptr) * (1.f - IIR_ALPHA));
+	const float IIR_B1 = (IIR_INPUT_B1 * IIR_ALPHA) + (g_buffer(IIR_DEST_B1, ptr) * (1.f - IIR_ALPHA));
 	
 	s_buffer1(IIR_DEST_A0, IIR_A0, ptr);
 	s_buffer1(IIR_DEST_A1, IIR_A1, ptr);
@@ -189,12 +189,12 @@ double MixREVERBLeft(double INPUT_SAMPLE_L, double INPUT_SAMPLE_R, double *ptr)
 	CurrAddr++;
 	if(CurrAddr>delay-1) CurrAddr=0;
 	
-	return (double)iRVBLeft;
+	return (float)iRVBLeft;
 }
 
-double MixREVERBRight(void)
+float MixREVERBRight(void)
 {
-	return (double)iRVBRight;
+	return (float)iRVBRight;
 }
 
 IRAM_ATTR void MV_FPReverb(int volume)
@@ -221,8 +221,8 @@ IRAM_ATTR void MV_FPReverb(int volume)
 	{
 		for (i = 0; i < count; i++)
 		{
-			double temp = MV_FooBuffer[i];
-			MV_FooBuffer[i] += ((MixREVERBLeft(temp, temp, reverbBuffer) + MixREVERBRight()) * .5) * (double)volume / (double)MV_MaxVolume;
+			float temp = MV_FooBuffer[i];
+			MV_FooBuffer[i] += ((MixREVERBLeft(temp, temp, reverbBuffer) + MixREVERBRight()) * .5) * (float)volume / (float)MV_MaxVolume;
 		}
 	}
 	else
@@ -230,9 +230,9 @@ IRAM_ATTR void MV_FPReverb(int volume)
 		count >>= 1;
 		for (i = 0; i < count; i++)
 		{
-			double left = MV_FooBuffer[i*2];
-			double right = MV_FooBuffer[i*2+1];
-			double scale = (double)volume / (double)MV_MaxVolume;
+			float left = MV_FooBuffer[i*2];
+			float right = MV_FooBuffer[i*2+1];
+			float scale = (float)volume / (float)MV_MaxVolume;
 			left += MixREVERBLeft(left, right, reverbBuffer) * scale;
 			right += MixREVERBRight() * scale;
 			MV_FooBuffer[i*2] = left;
@@ -266,7 +266,7 @@ void MV_16BitDownmix(char *dest, int count)
 
 	for (i = 0; i < count; i++)
 	{
-		int out = (int)((MV_FooBuffer[i] * (double)0x8000));
+		int out = (int)((MV_FooBuffer[i] * (float)0x8000));
 		if (out < -32768) pdest[i] = -32768;
 		else if (out > 32767) pdest[i] = 32767;
 		else pdest[i] = out;
@@ -279,7 +279,7 @@ void MV_8BitDownmix(char *dest, int count)
 
 	for (i = 0; i < count; i++)
 	{
-		int out = ((int)((MV_FooBuffer[i] * (double)0x80)));
+		int out = ((int)((MV_FooBuffer[i] * (float)0x80)));
 		if (out < -128) dest[i] = 0;
 		else if (out > 127) dest[i] = 255;
 		else dest[i] = out + 0x80;

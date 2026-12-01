@@ -12,7 +12,7 @@
 #include "filesystem.h"
 
 #include "duke_attr.h" /* Viper: was esp_attr.h */
-#include "duke_platform.h" /* Viper: duke_memory_cache_size() */
+#include "duke_platform.h" /* Viper: duke_memory_cache_alloc() */
 /* Viper: no esp_heap_caps.h (malloc() is PSRAM in an app) */
 
 char  artfilename[20];
@@ -109,6 +109,10 @@ IRAM_ATTR void setgotpic(int32_t tilenume)
 
 
 
+/* Viper: tiles read, for the app's performance log (duke_platform.h) */
+uint32_t duke_tile_loads;
+uint32_t duke_tile_load_bytes;
+
 void loadtile(short tilenume)
 {
     uint8_t  *ptr;
@@ -124,6 +128,10 @@ void loadtile(short tilenume)
     
     if (tileFilesize <= 0)
         return;
+
+    /* Viper: counted for the app's performance log (duke_app.cpp) */
+    duke_tile_loads++;
+    duke_tile_load_bytes += tileFilesize;
     
     i = tilefilenum[tilenume];
     if (i != artfilnum){
@@ -276,17 +284,16 @@ int loadpics(char  *filename, char * gamedir)
     /* try dpmi_DETERMINEMAXREALALLOC! */
     /* Viper: was heap_caps_print_heap_info() */
 
-    /* Viper: what the scratch arena has free, less room for what comes after
-       (duke_memory.cpp); the engine asked for all of the art, or 1 MB */
-    cachesize = duke_memory_cache_size();
-    if (cachesize <= 0 || cachesize > max(artsize,1048576))
-        cachesize = max(artsize,1048576);
-    printf("Tile cache: %d KB (art %d KB)\n", cachesize >> 10, artsize >> 10);
-    while ((pic = (uint8_t  *)kkmalloc(cachesize)) == NULL)
+    /* Viper: the bigger of what the scratch arena has free (less room for
+       what comes after) and what the heap can spare (duke_memory.cpp), up
+       to all of the art; the engine asked for all of it, or 1 MB */
     {
-        cachesize -= 65536L;
-        if (cachesize < 65536) return(-1);
+        size_t got = 0;
+        pic = (uint8_t *)duke_memory_cache_alloc(&got, (size_t)max(artsize,1048576));
+        if (pic == NULL) return(-1);
+        cachesize = (int32_t)got;
     }
+    printf("Tile cache: %d KB (art %d KB)\n", cachesize >> 10, artsize >> 10);
     initcache(pic,cachesize);
     
     for(i=0; i<MAXTILES; i++)

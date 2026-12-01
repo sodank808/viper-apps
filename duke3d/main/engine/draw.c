@@ -56,11 +56,19 @@ void sethlinesizes(int32_t i1, int32_t _bits, uint8_t * textureAddress)
 //Draw a line from destination in the framebuffer to framebuffer-numPixels
 IRAM_ATTR void hlineasm4(int32_t numPixels, int32_t shade, uint32_t i4, uint32_t i5, uint8_t *dest){
 
+    /* Viper: the loop works on locals. Its stores go through a uint8_t *,
+       which may alias anything, so the compiler reloaded every global it
+       reads (and the pixelsAllowed debug counter, which drawrooms() resets
+       to 100 million a frame, so never runs out) after each pixel, from
+       PSRAM through the app's GOT. Same pixels, a fraction of the loads */
     int32_t shifter = ((256-machxbits_al) & 0x1f);
     uint32_t source;
     
-    uint8_t * texture = textureSetup;
-    uint8_t bits = bitsSetup;
+    const uint8_t * texture = textureSetup;
+    const uint8_t bits = bitsSetup;
+    const uint8_t * const pal = globalpalwritten;
+    const uint32_t step5 = (uint32_t)asm1;
+    const uint32_t step4 = (uint32_t)asm2;
     
     shade = shade & 0xffffff00;
     numPixels++;
@@ -74,13 +82,12 @@ IRAM_ATTR void hlineasm4(int32_t numPixels, int32_t shade, uint32_t i4, uint32_t
 	    source = shld(source,i4,bits);
 	    source = texture[source];
         
-		if (pixelsAllowed-- > 0)
-			*dest = globalpalwritten[shade|source];
+	    *dest = pal[shade|source];
         
 	    dest--;
         
-	    i5 -= asm1;
-	    i4 -= asm2;
+	    i5 -= step5;
+	    i4 -= step4;
         
 	    numPixels--;
 		
@@ -106,6 +113,10 @@ IRAM_ATTR void rhlineasm4(int32_t i1, uint8_t* texture, intptr_t i3, uint32_t i4
 {
     /* Viper: 64-bit: i3 (a palette with the texel in its low byte) and dest
        are pointers, so intptr_t; ebp is only the stepping mask */
+    /* Viper: the setup's values in locals, of the same types, and no
+       pixelsAllowed (hlineasm4() says why) */
+    const int32_t eax = rmach_eax, ebx = rmach_ebx, ecx = rmach_ecx, esi = rmach_esi;
+    const intptr_t edx = rmach_edx;
     uint32_t ebp;
     intptr_t rmach6b = dest - i1 - 1;
     int32_t numPixels;
@@ -118,20 +129,19 @@ IRAM_ATTR void rhlineasm4(int32_t i1, uint8_t* texture, intptr_t i3, uint32_t i4
 		
 
 	    i3 = ((i3&~(intptr_t)0xff)|(*texture)); /* Viper: 64-bit */
-	    i4 -= rmach_eax;
-	    ebp = (((i4+rmach_eax) < i4) ? -1 : 0);
-	    i5 -= rmach_ebx;
+	    i4 -= eax;
+	    ebp = (((i4+eax) < i4) ? -1 : 0);
+	    i5 -= ebx;
         
-	    if ((i5 + rmach_ebx) < i5)
-            texture -= (rmach_ecx+1);
+	    if ((i5 + ebx) < i5)
+            texture -= (ecx+1);
 	    else
-            texture -= rmach_ecx;
+            texture -= ecx;
         
-	    ebp &= rmach_esi;
-	    i1 = ((i1&0xffffff00)|(((uint8_t *)i3)[rmach_edx]));
+	    ebp &= esi;
+	    i1 = ((i1&0xffffff00)|(((uint8_t *)i3)[edx]));
 
-		if (pixelsAllowed-- > 0)
-			 ((uint8_t *)rmach6b)[numPixels] = (i1&0xff);
+		((uint8_t *)rmach6b)[numPixels] = (i1&0xff);
 
 	    texture -= ebp;
 	    numPixels--;
@@ -158,6 +168,9 @@ IRAM_ATTR void rmhlineasm4(int32_t i1, intptr_t shade, intptr_t colorIndex, int3
 {
     /* Viper: 64-bit: colorIndex (a palette with the texel in its low byte)
        and dest are pointers, so intptr_t; ebp is only the stepping mask */
+    /* Viper: as rhlineasm4() */
+    const int32_t eax = rmmach_eax, ebx = rmmach_ebx, ecx = rmmach_ecx, tileHeight = setupTileHeight;
+    const intptr_t edx = rmmach_edx;
     uint32_t ebp;
     intptr_t rmach6b = dest - i1 - 1;
     int32_t numPixels;
@@ -171,24 +184,21 @@ IRAM_ATTR void rmhlineasm4(int32_t i1, intptr_t shade, intptr_t colorIndex, int3
 	
 
 	    colorIndex = ((colorIndex&~(intptr_t)0xff)|(*((uint8_t *)shade))); /* Viper: 64-bit */
-	    i4 -= rmmach_eax;
-	    ebp = (((i4+rmmach_eax) < i4) ? -1 : 0);
-	    i5 -= rmmach_ebx;
+	    i4 -= eax;
+	    ebp = (((i4+eax) < i4) ? -1 : 0);
+	    i5 -= ebx;
         
-	    if ((i5 + rmmach_ebx) < i5)
-            shade -= (rmmach_ecx+1);
+	    if ((i5 + ebx) < i5)
+            shade -= (ecx+1);
 	    else
-            shade -= rmmach_ecx;
+            shade -= ecx;
         
-	    ebp &= setupTileHeight;
+	    ebp &= tileHeight;
         
         //Check if this colorIndex is the transparent color (255).
 	    if ((colorIndex&0xff) != 255) {
-			if (pixelsAllowed-- > 0)
-			{
-				i1 = ((i1&0xffffff00)|(((uint8_t  *)colorIndex)[rmmach_edx]));
-				((uint8_t  *)rmach6b)[numPixels] = (i1&0xff);
-			}
+			i1 = ((i1&0xffffff00)|(((uint8_t  *)colorIndex)[edx]));
+			((uint8_t  *)rmach6b)[numPixels] = (i1&0xff);
 	    }
         
 	    shade -= ebp;
@@ -411,28 +421,37 @@ IRAM_ATTR void vlineasm4(int32_t columnIndex, intptr_t framebuffer)
 		return ;
 
     {
-        int i;
-        uint32_t temp;
+        /* Viper: the loop works on locals (hlineasm4() says why), and the
+           four columns are written out */
+        const int shift = mach3_al;
+        const int32_t bpl = bytesperline;
+        const uint8_t *b0 = (const uint8_t *)bufplce[0], *b1 = (const uint8_t *)bufplce[1];
+        const uint8_t *b2 = (const uint8_t *)bufplce[2], *b3 = (const uint8_t *)bufplce[3];
+        const uint8_t *l0 = palookupoffse[0], *l1 = palookupoffse[1];
+        const uint8_t *l2 = palookupoffse[2], *l3 = palookupoffse[3];
+        const uint32_t i0 = vince[0], i1 = vince[1], i2 = vince[2], i3 = vince[3];
+        uint32_t p0 = vplce[0], p1 = vplce[1], p2 = vplce[2], p3 = vplce[3];
         
         uintptr_t index = (framebuffer + ylookup[columnIndex]);
         uint8_t  *dest= (uint8_t *)(-ylookup[columnIndex]);
-        //uint8_t  *dest= (uint8_t *)framebuffer;
         
-        //uint32_t index = 0;
         do {
-            for (i = 0; i < 4; i++)
-            {
-				
-        	    temp = ((uint32_t)vplce[i]) >> mach3_al;
-        	    temp = (((uint8_t *)(bufplce[i]))[temp]);
-                
-				if (pixelsAllowed-- > 0)
-        			dest[index+i] = palookupoffse [i] [temp];
-                
-	            vplce[i] += vince[i];
-            }
-            dest += bytesperline;
-        } while (((uint32_t)dest - bytesperline) < ((uint32_t)dest));
+            uint8_t *d = dest + index;
+            d[0] = l0[b0[p0 >> shift]];
+            d[1] = l1[b1[p1 >> shift]];
+            d[2] = l2[b2[p2 >> shift]];
+            d[3] = l3[b3[p3 >> shift]];
+            p0 += i0;
+            p1 += i1;
+            p2 += i2;
+            p3 += i3;
+            dest += bpl;
+        } while (((uint32_t)dest - bpl) < ((uint32_t)dest));
+        
+        vplce[0] = p0;
+        vplce[1] = p1;
+        vplce[2] = p2;
+        vplce[3] = p3;
     }
 } 
 
@@ -446,31 +465,42 @@ void setupmvlineasm(int32_t i1)
 
 IRAM_ATTR void mvlineasm4(int32_t column, intptr_t framebufferOffset)
 {
-    int i;
+    /* Viper: the loop works on locals (hlineasm4() says why); 255 is
+       transparent */
+    const int shift = machmv;
+    const int32_t bpl = bytesperline;
+    const uint8_t *b0 = (const uint8_t *)bufplce[0], *b1 = (const uint8_t *)bufplce[1];
+    const uint8_t *b2 = (const uint8_t *)bufplce[2], *b3 = (const uint8_t *)bufplce[3];
+    const uint8_t *l0 = palookupoffse[0], *l1 = palookupoffse[1];
+    const uint8_t *l2 = palookupoffse[2], *l3 = palookupoffse[3];
+    const uint32_t i0 = vince[0], i1 = vince[1], i2 = vince[2], i3 = vince[3];
+    uint32_t p0 = vplce[0], p1 = vplce[1], p2 = vplce[2], p3 = vplce[3];
     uint32_t temp;
     uintptr_t index = (framebufferOffset + ylookup[column]);
     uint8_t  *dest = (uint8_t *)(-ylookup[column]);
 
     do {
+        uint8_t *d = dest + index;
+        temp = b0[p0 >> shift];
+        if (temp != 255) d[0] = l0[temp];
+        temp = b1[p1 >> shift];
+        if (temp != 255) d[1] = l1[temp];
+        temp = b2[p2 >> shift];
+        if (temp != 255) d[2] = l2[temp];
+        temp = b3[p3 >> shift];
+        if (temp != 255) d[3] = l3[temp];
+        p0 += i0;
+        p1 += i1;
+        p2 += i2;
+        p3 += i3;
+        dest += bpl;
 
-		if (pixelsAllowed <= 0)
-			return;
+    } while (((uint32_t)dest - bpl) < ((uint32_t)dest));
 
-        for (i = 0; i < 4; i++)
-        {
-			
-	      temp = ((uint32_t)vplce[i]) >> machmv;
-	      temp = (((uint8_t *)(bufplce[i]))[temp]);
-	      if (temp != 255)
-		  {
-			  if (pixelsAllowed-- > 0)
-				dest[index+i] = palookupoffse[i][temp];
-		  }
-	      vplce[i] += vince[i];
-        }
-        dest += bytesperline;
-
-    } while (((uint32_t)dest - bytesperline) < ((uint32_t)dest));
+    vplce[0] = p0;
+    vplce[1] = p1;
+    vplce[2] = p2;
+    vplce[3] = p3;
 } 
 /* END ---------------  WALLS RENDERING METHOD (USED TO BE HIGHLY OPTIMIZED ASSEMBLY) ----------------------------*/
 

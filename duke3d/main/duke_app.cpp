@@ -145,6 +145,16 @@ struct Duke {
     int height = 0;
     bool frame_ready = false;
     uint32_t frames = 0;
+    uint64_t read_us = 0; // the engine's time reading the GRP (duke_read_time())
+    struct Perf {
+        uint32_t since_ms = 0;
+        uint32_t frames = 0;     // g->frames then
+        uint32_t tile_loads = 0; // duke_tile_loads then
+        uint32_t tile_bytes = 0;
+        uint64_t busy_us = 0; // the engine's turns, together
+        uint32_t turns = 0;
+        uint64_t max_us = 0;
+    } perf;
     uint16_t palette[256] = {};
     bool palette_dirty = true;
 };
@@ -396,7 +406,11 @@ void yield_frame() {
     }
     const bool stop = g->stop;
     const uint32_t buttons = g->in_buttons;
-    g->ticks = g->in_now_ms - g->start_ms;
+    // The game's clock: the app's, less the time spent reading the GRP
+    // (duke_read_time()), and never back
+    const uint32_t reading_ms = static_cast<uint32_t>(g->read_us / 1000);
+    const uint32_t elapsed = g->in_now_ms - g->start_ms;
+    g->ticks = std::max(g->ticks, elapsed > reading_ms ? elapsed - reading_ms : 0u);
     g->clock_reads = 0;
     pthread_mutex_unlock(&g->mutex);
     if (stop) {
@@ -430,6 +444,28 @@ void *engine_main(void *) {
             g->args.insert(g->args.end(), {"-save_dir", g->save_dir});
         }
         g->args.insert(g->args.end(), {"/nm"});
+        // More, as DOS players gave them: the words of duke3d.args beside
+        // the GRP (README.md), e.g. "/v1 /l3" to start E1L3
+        if (FILE *f = fopen((g->data_dir + "/duke3d.args").c_str(), "r")) {
+            char line[128];
+            while (fgets(line, sizeof(line), f)) {
+                std::string word;
+                for (const char *c = line;; c++) {
+                    if (*c == ' ' || *c == '\t' || *c == '\r' || *c == '\n' || *c == 0) {
+                        if (!word.empty()) {
+                            g->args.push_back(word);
+                            word.clear();
+                        }
+                        if (*c == 0) {
+                            break;
+                        }
+                    } else {
+                        word += *c;
+                    }
+                }
+            }
+            fclose(f);
+        }
         for (std::string &a : g->args) {
             g->argv.push_back(a.data());
         }
@@ -464,6 +500,36 @@ void stop_engine() {
         g->thread_started = false;
     }
     release_engine();
+}
+
+// Every kPerfLogMs, while the engine runs, the log gets its frame rate, the
+// time it took per turn and the tiles it read (DESIGN.md's phase 5)
+constexpr uint32_t kPerfLogMs = 5000;
+
+void log_perf(uint32_t now_ms) {
+    Duke::Perf &p = g->perf;
+    if (p.since_ms == 0) {
+        p.since_ms = now_ms;
+        return;
+    }
+    const uint32_t ms = now_ms - p.since_ms;
+    if (ms < kPerfLogMs) {
+        return;
+    }
+    const uint32_t frames = g->frames - p.frames;
+    const uint32_t loads = duke_tile_loads - p.tile_loads;
+    const uint32_t kb = (duke_tile_load_bytes - p.tile_bytes) / 1024;
+    const unsigned tenths = frames * 10000u / ms;
+    const unsigned turn_tenths = p.turns ? unsigned(p.busy_us / p.turns / 100) : 0u;
+    viper_log("duke3d: %u.%u fps, engine %u.%u ms a turn (%u turns, max %u ms), %u tiles read "
+              "(%u KB)",
+              tenths / 10, tenths % 10, turn_tenths / 10, turn_tenths % 10, unsigned(p.turns),
+              unsigned(p.max_us / 1000), unsigned(loads), unsigned(kb));
+    p = Duke::Perf{};
+    p.since_ms = now_ms;
+    p.frames = g->frames;
+    p.tile_loads = duke_tile_loads;
+    p.tile_bytes = duke_tile_load_bytes;
 }
 
 void show_frame() {
@@ -522,6 +588,9 @@ void start_engine() {
 }
 
 void create(void *) {
+    // Where the app's code is, for viperctl profile's samples (README.md,
+    // "Profiling on a device")
+    viper_log("duke3d: code at %p (create)", reinterpret_cast<void *>(&create));
     g = new Duke;
     pthread_mutex_init(&g->mutex, nullptr);
     pthread_cond_init(&g->cond, nullptr);
@@ -583,6 +652,7 @@ uint32_t loop(const viper_input_t *now, const viper_input_t *previous) {
         g->engine_turn = true;
         pthread_cond_broadcast(&g->cond);
     }
+    const uint64_t turn_start_us = viper_time_us();
     struct timespec deadline;
     clock_gettime(CLOCK_REALTIME, &deadline);
     deadline.tv_sec += kFrameWaitMs / 1000;
@@ -599,6 +669,12 @@ uint32_t loop(const viper_input_t *now, const viper_input_t *previous) {
     const bool waiting = !g->engine_turn || g->finished;
     const bool finished = g->finished;
     pthread_mutex_unlock(&g->mutex);
+    if (waiting) {
+        const uint64_t us = viper_time_us() - turn_start_us;
+        g->perf.busy_us += us;
+        g->perf.turns++;
+        g->perf.max_us = std::max(g->perf.max_us, us);
+    }
 
     if (finished) {
         pthread_join(g->thread, nullptr);
@@ -615,6 +691,7 @@ uint32_t loop(const viper_input_t *now, const viper_input_t *previous) {
     if (waiting && g->frame_ready) {
         show_frame();
     }
+    log_perf(now->now_ms);
     return 16;
 }
 
@@ -630,6 +707,16 @@ const viper_app_t app = {
 };
 
 } // namespace
+
+void duke3d::tilt_view(int ang) {
+    if (g && g->thread_started) {
+        pthread_mutex_lock(&g->mutex);
+        if (!g->engine_turn) { // (the engine is waiting: its state holds still)
+            duke_game_tilt_view(ang);
+        }
+        pthread_mutex_unlock(&g->mutex);
+    }
+}
 
 duke3d::Status duke3d::status() {
     Status s;
@@ -702,6 +789,14 @@ int duke_next_key(int *code, int *down) {
     *down = g->keys[g->key_read].down ? 1 : 0;
     g->key_read++;
     return 1;
+}
+
+uint64_t duke_time_us(void) { return viper_time_us(); }
+
+void duke_read_time(uint64_t us) {
+    if (g) {
+        g->read_us += us; // (only the engine thread reads files)
+    }
 }
 
 uint32_t duke_ticks_ms(void) {

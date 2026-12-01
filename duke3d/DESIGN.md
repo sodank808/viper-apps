@@ -1,6 +1,6 @@
 # Duke Nukem 3D: the port's plan
 
-Status: in progress. Phases 0 to 4 are done: the game plays on a device (a Viper Proto1) and in the simulator, with its controls on the buttons, saves in the data folder and sound effects. Current as of 2026-11-23.
+Status: in progress. Phases 0 to 5 are done: the game plays on a device (a Viper Proto1) and in the simulator, with its controls on the buttons, saves in the data folder and sound effects, at 22 to 45 frames a second in E1. Current as of 2026-11-30.
 
 This plan ports Duke Nukem 3D to Viper as an ELF app on the SD card, the way Doom ([`../doom/`](../doom/)) and Wolfenstein 3D ([`../wolf3d/`](../wolf3d/)) are. It plays the shareware `DUKE3D.GRP` (v1.3D) and the full game's (v1.3D, or Atomic Edition v1.4/v1.5). It doesn't attempt EDuke32's features (Polymost, mods, CON extensions).
 
@@ -27,7 +27,7 @@ As phase 0 built it, the app's static tables alone were 1.8 MB (2.4 MB with the 
 | Code (`.text`), as the loader reports it | 562 KB | 518 KB |
 | Static tables (`.bss`) and data | 1,812 KB | 249 KB |
 | PSRAM free while E1L1 plays | | 1.4 MB |
-| Tile cache | | 375 KB |
+| Tile cache | | 375 KB (960 KB from phase 5, from the heap) |
 | Engine memory at its peak (arena and heap) | | 3.07 MB |
 
 What got it there, in order:
@@ -38,7 +38,7 @@ What got it there, in order:
 4. **The game's logic and the sound mixer are built with `-Os`** (the renderer, `engine/`, keeps `-O2`): 73 KB of code.
 5. `MAXPLAYERS` stays 16: maps place up to 16 player starts, and the game stops if it can't record one.
 
-**The arena** (`duke_memory.cpp`) is first fit over the scratch loan, as Doom's zone is, with the heap behind it while 256 KB of PSRAM stays free. Every engine allocation goes through it (`duke_prefix.h` routes `malloc()` and friends), so closing the app frees everything. The tile cache takes the arena's largest free block less 192 KB (`duke_memory_cache_size()`): 375 KB on a device. A shareware level's art is 6.6 MB, so the cache rereads tiles from the SD card as the player moves. Phase 5 decides whether to give it more: 1.4 MB of PSRAM is still free while E1L1 plays, and the cache could take part of it from the heap.
+**The arena** (`duke_memory.cpp`) is first fit over the scratch loan, as Doom's zone is, with the heap behind it while 256 KB of PSRAM stays free. Every engine allocation goes through it (`duke_prefix.h` routes `malloc()` and friends), so closing the app frees everything. The tile cache took the arena's largest free block less 192 KB: 375 KB on a device. A shareware level's art is 6.6 MB, and with 375 KB the cache reread 3 to 4 MB of tiles from the SD card every 20 seconds or so, standing still in E1L1 (13 frames a second while it did). Since phase 5 it comes from the heap when that gives more, leaving the system 512 KB of PSRAM, up to 1.5 MB (`duke_memory_cache_alloc()`): 960 KB on a Proto1, with 0.4 MB of PSRAM free while E1L1 plays, and no rereads.
 
 **Internal RAM.** Nothing big goes there. The hottest lookup tables (`ylookup`, the `lookups`/`horizlookup` that `slopevlin` uses, the sine table) can go in `.shared_dram`, as Doom's 40 KB do, chosen from a profile.
 
@@ -50,7 +50,7 @@ Build costs more per pixel than Doom. Sloped floors use `slopevlin`'s per-pixel 
 - **Profile on a device** with `viperctl profile`. The jkirsons port's `IRAM_ATTR` list is a good first guess at where the time goes: `draw.c`'s `hline` and vline loops, `wallfront`, `parascan`, `transmaskvline2`, `dorotatesprite`, `displayrooms`, and multivoc's `MV_Mix`.
 - **Running from IRAM is opt-in** (`.shared_iram` with the firmware's `CONFIG_ELF_LOADER_SHARED_IRAM`, which turns memory protection off). Use it only if a profile shows a large win, and as a build variant, not the default.
 - **Game logic runs at 30 Hz** (`TICSPERFRAME` 4 on a 120 Hz `totalclock`) and rendering is separate, so frames can be dropped while the logic keeps time. `totalclock` comes from the frames' time (`duke_ticks_ms()`), which the simulator's tests drive.
-- **Sound mixing** runs on the engine's thread into the ring (below). If it shows up in the profile, move it to a task on the other core.
+- **Sound mixing** runs on the engine's thread into the ring (below). It was about 11% of the engine's work in a fight while it mixed in software `double`; in `float` (phase 5) it's a few percent.
 
 ## Sound
 
@@ -84,7 +84,13 @@ Each phase is its own commit, made when it's verified.
 2. **Memory (device) (done).** The steps in "Memory budget". On a Viper Proto1 the app loads in 830 ms, compiles the CON script, opens the main menu, starts E1L1 (in about 7 seconds) and walks, with the OS's loop at 24 to 25 frames a second while E1L1 plays (the engine's own frame rate is phase 5's to measure), and closes with nothing left open. Two upstream bugs only a device showed, fixed: `FixFilePath()` wrote a `/` over a name's end when `./` doesn't open (so `DEFS.CON` became `DEFS.CON/`), and `findGRPToUse()` left its directory open. The loader still frees one 58-byte allocation when the app closes; the engine allocates nothing outside the arena, so it's the engine thread's bookkeeping (the firmware doesn't export `pthread_attr_destroy()`).
 3. **Input and saves (done).** The button mapping, menu keys, the config and saves in the data folder, checked in the simulator by a test that presses each control, saves, loads, and loads again after a relaunch, and on a device by hand (walking, turning, jumping, firing, saving, loading after a relaunch). The plan's "finish E1L1" was dropped: the test would have to play the level. Fixed on the way: `numplayers` started at 0 once `dummy_multi.c` was gone (phase 1), so every save said it was for the wrong number of players; the save menu's thumbnail was left purgeable, which a small cache reused (garbage, then a crash saving); and two tables sized for `MAXXDIM` were read one past their end (`startumost`, `startdmost`).
 4. **Sound effects (done).** multivoc, the ring and the audio tap; checked in the simulator by a test that fires and hears it, and on a device by ear, with play still at 25 frames a second (28 to 32 on later firmware). Found on the way: configs saved by earlier phases said no sound device and sound off (they ran with `/ns`): `config.c` now always asks for a device, but the Sound menu's switch is the player's, so a config that says off stays off (the test device's was edited by hand); the premap's wait for the skill sound to end was an empty loop, which on Viper never ended (it gives the turn now); and once Duke made more than 254 calls into the firmware, the Xtensa linker failed an assertion, fixed by linking with `-z nocombreloc` (README.md, "Building"), which every app with that many calls will need.
-5. **Performance (device).** Profile, place hot tables in `.shared_dram`, check the IRAM experiment, and try 320x240. Done when the frame rate in E1L1's opening area and in the slowest room found in E1 is recorded, and the cache-miss log shows no rereads mid-level after warm-up.
+5. **Performance (device) (done).** The app logs the engine's own frame rate, its time a frame and the tiles it read, every 5 s, and README.md has the numbers for each E1 level (22 to 45 frames a second; E1L1's opening 31 before this phase, 38 after) and how to profile. What it took:
+   - **The drawing loops on locals.** The five hottest (`vlineasm4` for walls, `mvlineasm4` for masked walls, `hlineasm4` for floors and ceilings, `rhlineasm4`/`rmhlineasm4` for rotated tiles) kept their state in globals and stored pixels through a `uint8_t *`, which may alias anything, so every global was reloaded from PSRAM, through the GOT, for every pixel; and each pixel counted down `pixelsAllowed`, a debug counter that never runs out. Copied into locals: E1L1's engine time a frame went from 24.5 to 20.2 ms, with the simulator's screenshots unchanged pixel for pixel.
+   - **The tile cache from the heap** (960 KB, "Memory budget"): no rereads mid-level.
+   - **The mixer in float.** A fight's profile had the mixer at about 11% of the engine's work, nearly all of it libgcc's software `double`; it mixes in `float` now, on the S3's FPU, and works out a voice's volume once a call (`-fsingle-precision-constant` keeps audiolib's constants float).
+   - **The game's clock leaves out reading the GRP** (README.md, "How it runs"): a level's first frames read megabytes of tiles, and the game played those seconds at once.
+   - Not done, and why: the hot loops are a few dozen instructions each, so they stay in the instruction cache, and their time goes to texture, palette and screen accesses in PSRAM; running them from IRAM (`.shared_iram`, which needs memory protection off) wouldn't change that. `.shared_dram` for the palette tables is still open, as is 320x240 (the frame rate in E1L3 says not yet: 20% more pixels).
+   - Fixed on the way: the tilted view (when the player is hit or dies) draws into a 320x320 tile, and `setviewtotile()` wrote 80 entries past `ylookup[]` (sized for 240 rows since phase 2), over the `sprite[]` pointer: the next frame crashed. `MAXYDIM` is 320 now, and the play test tilts the view (ASan caught the overflow before the fix).
 6. **Music.** MIDI through dbopl with the `gmtimbre` bank. Done when E1's music plays alongside sound effects without frame drops.
 7. **Polish.** Haptics (damage and firing, as Doom does), the icon, a way to fetch the shareware GRP (as Wolfenstein's `fetch_shareware.sh` does), and screenshots for the PR. Cutscenes (`animlib`) only if the memory allows.
 

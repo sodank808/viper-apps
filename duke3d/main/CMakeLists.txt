@@ -36,3 +36,8 @@ set_source_files_properties(${engine_srcs} PROPERTIES COMPILE_OPTIONS "${engine_
 # PSRAM the app's image takes room for the system (DESIGN.md, "Memory budget")
 file(GLOB game_srcs ${CMAKE_CURRENT_SOURCE_DIR}/game/*.c ${CMAKE_CURRENT_SOURCE_DIR}/audiolib/*.c)
 set_source_files_properties(${game_srcs} PROPERTIES COMPILE_OPTIONS "${engine_options};-Os")
+# The sound mixer works in float (the S3's FPU; double is software), so its
+# constants are float too
+file(GLOB audiolib_srcs ${CMAKE_CURRENT_SOURCE_DIR}/audiolib/*.c)
+set_source_files_properties(${audiolib_srcs} PROPERTIES COMPILE_OPTIONS
+                            "${engine_options};-Os;-fsingle-precision-constant")

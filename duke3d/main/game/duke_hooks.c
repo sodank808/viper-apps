@@ -55,3 +55,12 @@ void duke_game_save_config(void)
     /* What the game's own Quit does last (ShutDown()), for the app's close */
     CONFIG_WriteSetup();
 }
+
+void duke_game_tilt_view(int ang)
+{
+    /* What a hit or a death does to the view (rotscrnang, which the game
+       then eases back to 0), for the tests: the tilted screen is drawn into
+       a 320x320 tile (displayrooms()) */
+    if (ps != NULL)
+        ps[myconnectindex].rotscrnang = (short)ang;
+}

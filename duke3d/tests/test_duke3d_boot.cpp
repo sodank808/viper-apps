@@ -294,6 +294,14 @@ TEST_CASE("Duke Nukem 3D's buttons play, and it saves and loads",
     INFO("loudest " << std::max(shot, after));
     CHECK(sounds(std::max(shot, after)));
 
+    // A hit tilts the view, which draws into a 320x320 tile (this wrote
+    // past ylookup[] once, over the sprite[] pointer)
+    duke3d::tilt_view(256);
+    run_frames(20);
+    CHECK(status().running);
+    CHECK(status().health == 100);
+    duke_shot("6_tilted");
+
     // X jumps: up (z smaller), then down again
     const int32_t floor_z = status().z;
     int32_t top = floor_z;

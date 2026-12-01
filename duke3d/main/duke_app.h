@@ -29,5 +29,8 @@ struct Status {
     size_t heap_peak = 0;
 };
 Status status();
+// Tilts the view as a hit does (the game eases it back), while the engine
+// waits for its turn
+void tilt_view(int ang);
 
 } // namespace duke3d

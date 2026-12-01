@@ -6,6 +6,7 @@
 //  Copyright (c) 2012 fabien sanglard. All rights reserved.
 //
 
+#include "duke_platform.h" /* Viper: duke_time_us(), duke_read_time() */
 #include "filesystem.h"
 
 #include "platform.h"
@@ -352,7 +353,21 @@ int32_t kopen4load(const char  *filename, int openOnlyFromGRP){
     
 }
 
+/* Viper: kread() is timed: the game's clock leaves out the time spent
+   reading the GRP (duke_app.cpp), as it barely moved on DOS. A level's
+   first frames read megabytes of tiles from the SD card, and the game
+   would otherwise run those seconds at once: its first frames in E1L3 cost
+   the player all his health */
+static int32_t kread_untimed(int32_t handle, void *buffer, int32_t leng);
+
 int32_t kread(int32_t handle, void *buffer, int32_t leng){
+    const uint64_t started = duke_time_us();
+    const int32_t ret = kread_untimed(handle, buffer, leng);
+    duke_read_time(duke_time_us() - started);
+    return ret;
+}
+
+static int32_t kread_untimed(int32_t handle, void *buffer, int32_t leng){
     
     openFile_t      * openFile ;
     grpArchive_t    * archive  ;

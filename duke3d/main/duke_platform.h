@@ -26,8 +26,19 @@ void duke_idle(void);
 // whether it went down or up; 0 when there are none left this frame
 int duke_next_key(int *code, int *down);
 
-// Milliseconds since the app started
+// Milliseconds since the app started, less the time spent reading the GRP
+// (the game's clock: duke_read_time())
 uint32_t duke_ticks_ms(void);
+// Microseconds, for timing (viper_time_us())
+uint64_t duke_time_us(void);
+// Time spent reading the GRP, which the game's clock leaves out
+// (engine/filesystem.c's kread())
+void duke_read_time(uint64_t us);
+
+// Tiles read from the GRP into the cache, ever, and their bytes
+// (engine/tiles.c's loadtile(), for the app's performance log)
+extern uint32_t duke_tile_loads;
+extern uint32_t duke_tile_load_bytes;
 
 // Leaves the engine for the app: an error's message (or NULL), back to the
 // top of the engine's thread (duke_app.cpp). The game's Error() and exit()
@@ -61,6 +72,9 @@ typedef struct {
     int map; // ud.overhead_on: the map is showing
 } duke_player_t;
 void duke_game_player(duke_player_t *out);
+// Tilts the player's view by `ang` (out of 2048), as a hit does; the game
+// eases it back. For the tests
+void duke_game_tilt_view(int ang);
 // Writes the config (settings changed in the menus), as the game's Quit does;
 // the app calls it on the engine's thread when it closes
 void duke_game_save_config(void);
@@ -74,6 +88,10 @@ void duke_memory_shutdown(void);
 void duke_libc_release(void);
 // What the tile cache can take: the arena's largest free block, less some
 // room for what's allocated after it (engine/tiles.c)
+// The tile cache's block: the bigger of the arena's (as above) and one from
+// the heap that leaves the system enough, at most `most` bytes; its size in
+// *size. NULL when there's no room. Freed with the rest at shutdown
+void *duke_memory_cache_alloc(size_t *size, size_t most);
 size_t duke_memory_cache_size(void);
 size_t duke_heap_used(void);
 size_t duke_heap_peak(void);
