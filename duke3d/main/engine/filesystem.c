@@ -14,6 +14,7 @@
 #include "fixedPoint_math.h"
 #include "global.h"
 #include <strings.h>
+#include <dirent.h> /* Viper: loose_file_exists() */
 
 #include "duke_attr.h" /* Viper: was esp_attr.h */
 #include "duke_sdl.h" /* Viper: was SDL.h */
@@ -755,23 +756,74 @@ void dfwrite(void *buffer, size_t dasizeof, size_t count, FILE *fil)
 
 
 //int SafeFileExists ( const char  * _filename );
+/* Viper: the game folder's files, listed the first time the game opens one
+   by name: it holds a few (the GRP, the demos, the app's own), and looking
+   on the SD card for one that isn't there is slow (TCkopen4load()) */
+enum { kLooseMax = 64, kLooseName = 64 };
+static char loose_names[kLooseMax][kLooseName];
+static int loose_count;
+static int loose_listed;
+
+static int loose_file_exists(const char *name)
+{
+	int i;
+	if (!loose_listed)
+	{
+		DIR *d = opendir(game_dir);
+		loose_count = 0;
+		if (d != NULL)
+		{
+			struct dirent *e;
+			while ((e = readdir(d)) != NULL && loose_count < kLooseMax)
+			{
+				if (strlen(e->d_name) < kLooseName)
+					strcpy(loose_names[loose_count++], e->d_name);
+			}
+			closedir(d);
+		}
+		loose_listed = 1;
+	}
+	for (i = 0; i < loose_count; i++)
+		if (strcasecmp(loose_names[i], name) == 0)
+			return 1;
+	return 0;
+}
+
+/* Viper: files opened, and the time it took, for the app's performance log */
+uint32_t duke_file_opens;
+uint64_t duke_file_open_us;
+
 int32_t TCkopen4load(const char  *filename, int32_t readfromGRP) /* Viper: as filesystem.h has it */
 {
 	char  fullfilename[512];
 	int32_t result = 0;
+	const uint64_t started = duke_time_us();
     
 	if(game_dir[0] != '\0' && !readfromGRP)
 	{
-		sprintf(fullfilename, "%s/%s", game_dir, filename); /* Viper: "/" (was "\\") */
-		if (!SafeFileExists(fullfilename)) // try root
-			sprintf(fullfilename, "%s", filename);
+		/* Viper: a loose file only when the game folder has one by that
+		   name (listed once, loose_file_exists()), and the GRP's otherwise.
+		   Asking the SD card for a file that isn't there took ~50 ms where
+		   apps/ holds many apps, for each of hundreds of sounds, and the
+		   game opens a sound the first time it plays it: a hitch each time.
+		   (The original then tried the current folder, which Viper hasn't.) */
+		if (loose_file_exists(filename))
+		{
+			sprintf(fullfilename, "%s/%s", game_dir, filename); /* Viper: "/" (was "\\") */
+			result = kopen4load(fullfilename, 0);
+		}
+		else
+		{
+			result = kopen4load(filename, 1);
+		}
 	}
 	else
 	{
 		sprintf(fullfilename, "%s", filename);
+		result = kopen4load(fullfilename, readfromGRP);
 	}
-    
-	result = kopen4load(fullfilename, readfromGRP);
+	duke_file_opens++;
+	duke_file_open_us += duke_time_us() - started;
     
 	return result;
 }
@@ -780,6 +832,7 @@ int32_t TCkopen4load(const char  *filename, int32_t readfromGRP) /* Viper: as fi
 void   setGameDir(char* gameDir){
     if (gameDir == NULL)
         return;
+    loose_listed = 0; /* Viper: list the new one */
     
     strncpy(game_dir,gameDir,sizeof(game_dir));
 }

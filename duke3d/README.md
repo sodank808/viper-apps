@@ -67,7 +67,7 @@ The app links with `-z nocombreloc` (`CMakeLists.txt`). Duke makes more than 254
 - **Music.** The songs are MIDI files in the GRP; the original played them on an Adlib's OPL2 with its own instruments, `D3DTIMBR.TMB` (256 of Apogee's 13-byte timbres: the General MIDI programs, then the drums by key). `music.c` converts those to the player's GENMIDI layout when the game loads them (a program's note is played at its key plus the timbre's transpose, a drum at its transpose), and the player renders the song at the sound effects' rate, 11 kHz, which `dsl.c` adds to each page the mixer hands out. So it's on the engine's thread too. Its volume is the game's (0 to 255, the Music Volume setting), which starts at 64: quiet, as the sound effects are. It costs about 2 ms a frame on a Proto1.
 - **Haptics.** A hit is felt (harder for more than 5 damage) and so is a shot (a strong click for the shotgun, the RPG and the devastator, a sharp one for the rest), as in Doom. Duke has no hooks for these, so the app compares the player's health and the held weapon's ammo with the last turn's (`feel()` in `duke_app.cpp`). `viper_haptic()` does nothing when haptics are off in Settings.
 - **Cutscenes.** The shareware has none (its GRP has no `.ANM` files, and the logo's intro is the full game's). The full game's play through `game/animlib.c` as Chocolate Duke3D has it, untested here.
-- **Files.** Every file the engine opens is listed (`duke_libc.c`), so closing the app closes them.
+- **Files.** Every file the engine opens is listed (`duke_libc.c`), so closing the app closes them. The game opens its data by name (`TCkopen4load()`), a loose file beside the GRP winning over the GRP's: the app lists that folder once and asks the SD card only for names in it, since asking for one that isn't there reads through the card's `apps/` folder, which took about 50 ms on a card with many apps installed. The game opens each sound the first time it plays it, so each was a hitch, and a level's start (some 470 of them) took a minute.
 - **Leaving.** `Error()` and `exit()` go back to the top of the engine's thread with `longjmp()`. An error's message is shown until a button is pressed.
 
 ## 64-bit (the simulator)
@@ -110,7 +110,7 @@ On a Viper Proto1 (firmware 30c765d9 and 4ca737da) it loads in 830 ms, opens the
 
 The sound effects have been heard on a Proto1 (2026-11-30), with the ring 120 ms ahead of the tap.
 
-The engine's frame rate on a Proto1 (firmware c2535450), from the app's log line (`duke3d: N fps, engine N ms a turn, ... tiles read`, every 5 s), turning and walking in each level's opening area (each started with `duke3d.args`), and in a fight in E1L1:
+The engine's frame rate on a Proto1 (firmware c2535450), from the app's log line (`duke3d: N fps, engine N ms a turn (turns, max), N tiles read (KB), N files opened (ms)`, every 5 s), turning and walking in each level's opening area (each started with `duke3d.args`), and in a fight in E1L1:
 
 | Where | Frames a second | Engine time a frame |
 | --- | --- | --- |

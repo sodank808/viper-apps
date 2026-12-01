@@ -39,6 +39,9 @@ void duke_read_time(uint64_t us);
 // (engine/tiles.c's loadtile(), for the app's performance log)
 extern uint32_t duke_tile_loads;
 extern uint32_t duke_tile_load_bytes;
+// Files the game opened by name (TCkopen4load()), ever, and the time it took
+extern uint32_t duke_file_opens;
+extern uint64_t duke_file_open_us;
 
 // Leaves the engine for the app: an error's message (or NULL), back to the
 // top of the engine's thread (duke_app.cpp). The game's Error() and exit()

@@ -155,6 +155,8 @@ struct Duke {
         uint32_t frames = 0;     // g->frames then
         uint32_t tile_loads = 0; // duke_tile_loads then
         uint32_t tile_bytes = 0;
+        uint32_t opens = 0;   // duke_file_opens then
+        uint64_t open_us = 0; // duke_file_open_us then
         uint64_t busy_us = 0; // the engine's turns, together
         uint32_t turns = 0;
         uint64_t max_us = 0;
@@ -554,17 +556,22 @@ void log_perf(uint32_t now_ms) {
     const uint32_t frames = g->frames - p.frames;
     const uint32_t loads = duke_tile_loads - p.tile_loads;
     const uint32_t kb = (duke_tile_load_bytes - p.tile_bytes) / 1024;
+    const uint32_t opens = duke_file_opens - p.opens;
+    const uint32_t open_ms = static_cast<uint32_t>((duke_file_open_us - p.open_us) / 1000);
     const unsigned tenths = frames * 10000u / ms;
     const unsigned turn_tenths = p.turns ? unsigned(p.busy_us / p.turns / 100) : 0u;
     viper_log("duke3d: %u.%u fps, engine %u.%u ms a turn (%u turns, max %u ms), %u tiles read "
-              "(%u KB)",
+              "(%u KB), %u files opened (%u ms)",
               tenths / 10, tenths % 10, turn_tenths / 10, turn_tenths % 10, unsigned(p.turns),
-              unsigned(p.max_us / 1000), unsigned(loads), unsigned(kb));
+              unsigned(p.max_us / 1000), unsigned(loads), unsigned(kb), unsigned(opens),
+              unsigned(open_ms));
     p = Duke::Perf{};
     p.since_ms = now_ms;
     p.frames = g->frames;
     p.tile_loads = duke_tile_loads;
     p.tile_bytes = duke_tile_load_bytes;
+    p.opens = duke_file_opens;
+    p.open_us = duke_file_open_us;
 }
 
 void show_frame() {

@@ -168,7 +168,7 @@ void PlayMusic(char *fileName)
     drop_song();
     if (!player_ready(duke_sound_rate() ? duke_sound_rate() : 11000))
         return;
-    fil = kopen4load(fileName, 0);
+    fil = TCkopen4load(fileName, 0); /* a loose file beside the GRP, or the GRP's */
     if (fil == -1)
         return;
     len = kfilelength(fil);
