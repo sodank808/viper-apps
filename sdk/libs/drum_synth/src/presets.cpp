@@ -90,8 +90,16 @@ std::string format_voice(const VoiceParams &voice) {
     const auto &info = voice.info();
     std::string text = info.id;
     for (size_t i = 0; i < info.params.size(); i++) {
+        // The fewest digits that read back as the same float, so a value from
+        // a slider (11.9640007) survives being saved
+        const float x = voice.values[i];
         char value[32];
-        std::snprintf(value, sizeof(value), "%g", static_cast<double>(voice.values[i]));
+        for (int digits = 6; digits <= 9; digits++) {
+            std::snprintf(value, sizeof(value), "%.*g", digits, static_cast<double>(x));
+            if (static_cast<float>(std::strtod(value, nullptr)) == x) {
+                break;
+            }
+        }
         text += ' ';
         text += info.params[i].id;
         text += '=';
@@ -115,7 +123,9 @@ bool parse_voice(std::string_view text, VoiceParams &out, std::string *error) {
         const auto id = token.substr(0, eq);
         const std::string value_text(token.substr(eq + 1));
         char *end = nullptr;
-        const float value = std::strtof(value_text.c_str(), &end);
+        // strtod, not strtof: ELF apps compile this in, and the firmware
+        // exports only strtod to them
+        const auto value = static_cast<float>(std::strtod(value_text.c_str(), &end));
         if (value_text.empty() || end != value_text.c_str() + value_text.size()) {
             return fail(error, "bad number in '" + std::string(token) + "'");
         }

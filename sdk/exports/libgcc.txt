@@ -1,0 +1,50 @@
+# libgcc's helpers that a RISC-V app calls in the firmware instead of linking
+# its own. Format: see viper.txt.
+#
+# An app is linked as a shared object, and these libgcc members address their
+# tables and constants absolutely (R_RISCV_HI20/LO12), which a shared object
+# can't hold, so elf_loader.cmake links RISC-V apps against a copy of libgcc
+# without them (tool/riscv_pic_libgcc.py) and the calls resolve to the
+# firmware's copies at load time. Every other helper is linked into the app.
+# Xtensa's libgcc has no such code, and an S3 app links all of it.
+#
+# The list is every function those members define, less what apps can't use:
+# unwinding (no exceptions), emulated TLS, and the 128-bit long double ones.
+# riscv_pic_libgcc.py fails the app's build if libgcc gains another such
+# member whose functions aren't here.
+
+# Bit counting
+__clrsbdi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__clrsbsi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__clzdi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__clzsi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__ctzdi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__ctzsi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__ffsdi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__ffssi2 if CONFIG_IDF_TARGET_ARCH_RISCV
+
+# 64-bit integer division
+__divdi3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__divmoddi4 if CONFIG_IDF_TARGET_ARCH_RISCV
+__moddi3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__udivdi3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__udivmoddi4 if CONFIG_IDF_TARGET_ARCH_RISCV
+__umoddi3 if CONFIG_IDF_TARGET_ARCH_RISCV
+
+# Floating point: division, 64-bit conversions, integer powers
+__divdf3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__divsf3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__fixunssfdi if CONFIG_IDF_TARGET_ARCH_RISCV
+__fixunssfsi if CONFIG_IDF_TARGET_ARCH_RISCV
+__floatdisf if CONFIG_IDF_TARGET_ARCH_RISCV
+__floatundisf if CONFIG_IDF_TARGET_ARCH_RISCV
+__powidf2 if CONFIG_IDF_TARGET_ARCH_RISCV
+__powisf2 if CONFIG_IDF_TARGET_ARCH_RISCV
+
+# Complex multiplication and division
+__divdc3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__divhc3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__divsc3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__muldc3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__mulhc3 if CONFIG_IDF_TARGET_ARCH_RISCV
+__mulsc3 if CONFIG_IDF_TARGET_ARCH_RISCV
