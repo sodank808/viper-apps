@@ -89,6 +89,9 @@ RISCV_UNWANTED.update({t: "a TLS relocation" for t in range(6, 13)})
 
 # Lines in exports/*.txt for one architecture's firmware only
 ARCH_OPTIONS = {EM_XTENSA: "IDF_TARGET_ARCH_XTENSA", EM_RISCV: "IDF_TARGET_ARCH_RISCV"}
+ARCH_NAMES = {EM_XTENSA: "Xtensa", EM_RISCV: "RISC-V"}
+# The file name of each chip's build in an app bundle (elf_app_lookup.hpp)
+BUNDLE_ELF_NAMES = {"app.elf": EM_XTENSA, "app.riscv.elf": EM_RISCV}
 
 DEFAULT_SRC = pathlib.Path(__file__).resolve().parent.parent / "src"
 
@@ -232,6 +235,11 @@ def check(path, exports, imports=None, arch_only=None):
         problems.append(f"machine is {e_machine}, not Xtensa ({EM_XTENSA}) or RISC-V ({EM_RISCV})")
     if e_type != ET_DYN:
         problems.append(f"ELF type is {e_type}, not a shared object ({ET_DYN})")
+    # An installed app's build is named for its chip (elf_app_lookup.hpp)
+    expected = BUNDLE_ELF_NAMES.get(path.name)
+    if expected is not None and e_machine in (EM_XTENSA, EM_RISCV) and e_machine != expected:
+        problems.append(f"{path.name} is the {ARCH_NAMES[expected]} build's name, but this is "
+                        f"a {ARCH_NAMES[e_machine]} build")
     if problems:
         return problems
 

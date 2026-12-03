@@ -3,3 +3,5 @@ abi 2 (firmware runs 2 to 2)
 api 9
 esp-idf 5.5
 lvgl 9.3.0
+arch xtensa esp32s3 app.elf
+arch riscv esp32p4 app.riscv.elf
