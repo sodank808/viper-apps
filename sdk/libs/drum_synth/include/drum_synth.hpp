@@ -24,10 +24,11 @@ inline constexpr uint16_t kRendererVersion = 1;
 
 /// A signal structure. A preset picks a model and its parameter values.
 enum class Model : uint8_t {
-    Kick,  ///< damped sine with pitch sweep, click and drive
-    Snare, ///< two tonal modes plus filtered noise
-    Hat,   ///< six square oscillators through band-pass and high-pass
-    Clap,  ///< band-passed noise in repeated bursts, then a tail
+    Kick,    ///< damped sine with pitch sweep, click and drive
+    Snare,   ///< two tonal modes plus filtered noise
+    Hat,     ///< six square oscillators through band-pass and high-pass
+    Clap,    ///< band-passed noise in repeated bursts, then a tail
+    Cowbell, ///< two square oscillators, two-stage envelope, band-pass, strike noise
     Count,
 };
 
@@ -44,6 +45,22 @@ enum : uint8_t { Tune, Decay, Tone, Noise, Count };
 namespace clap {
 enum : uint8_t { Tone, Spread, Bursts, Decay, Width, Count };
 }
+namespace cowbell {
+enum : uint8_t {
+    Tune,        ///< both oscillators and the band-pass, from the 808's 540 / 800 Hz
+    Interval,    ///< upper oscillator over the lower (the 808's is 1.48)
+    Tone,        ///< band-pass center, relative to where Tune puts it
+    Resonance,   ///< band-pass Q
+    Attack,      ///< fade-in
+    Punch,       ///< first stage's decay: the bright, loud start
+    Body,        ///< share of the hit in the second stage
+    Ring,        ///< second stage's decay: how long it rings
+    Strike,      ///< level of the stick's noise transient
+    StrikeTone,  ///< its band-pass center
+    StrikeDecay, ///< its length
+    Count
+};
+}
 
 enum class Unit : uint8_t {
     Hertz,
@@ -51,6 +68,7 @@ enum class Unit : uint8_t {
     Semitones,
     Amount, ///< 0..1
     Count,  ///< a whole number (rounded)
+    Ratio,  ///< a frequency ratio, e.g. 1.48
 };
 
 struct ParamInfo {
@@ -74,7 +92,7 @@ const ModelInfo &model_info(Model model);
 /// The model whose id is `id`, or nullptr.
 const ModelInfo *find_model(std::string_view id);
 
-inline constexpr size_t kMaxParams = 8;
+inline constexpr size_t kMaxParams = 12;
 
 /// One voice's model and parameter values, in the model's units. Setters clamp
 /// to the model's range, so a VoiceParams is always valid to render.

@@ -5,9 +5,9 @@
 // glyphs packed into bits at compile time: read-only data, no RAM. Fonts
 // are fixed width unless they give an advance for each character.
 //
-// kFont5x7: capitals, digits and a little punctuation, from Blocks (and Turbo
-// Blast's + and ,). Lower case draws as capitals; characters it doesn't have
-// draw as spaces.
+// kFont5x7: capitals, digits and punctuation (incl. # = * ( ) _ for Curves
+// kernels), from Blocks (and Turbo Blast's + and ,). Lower case draws as
+// capitals; characters it doesn't have draw as spaces.
 //
 // Part of gfx's platform-free drawing library; see components/gfx/README.md.
 
@@ -125,6 +125,12 @@ inline constexpr Glyph kGlyphs[] = {
     glyph('<', "   # "  "  #  "  " #   "  "#    "  " #   "  "  #  "  "   # "),
     glyph('+', "     "  "  #  "  "  #  "  "#####"  "  #  "  "  #  "  "     "),
     glyph(',', "     "  "     "  "     "  "     "  " ##  "  "  #  "  " #   "),
+    glyph('=', "     "  "     "  "#####"  "     "  "#####"  "     "  "     "),
+    glyph('*', "     "  " # # "  "  #  "  "#####"  "  #  "  " # # "  "     "),
+    glyph('(', "  #  "  " #   "  "#    "  "#    "  "#    "  " #   "  "  #  "),
+    glyph(')', "  #  "  "   # "  "    #"  "    #"  "    #"  "   # "  "  #  "),
+    glyph('#', " # # "  " # # "  "#####"  " # # "  "#####"  " # # "  " # # "),
+    glyph('_', "     "  "     "  "     "  "     "  "     "  "     "  "#####"),
 };
 // clang-format on
 
@@ -160,6 +166,18 @@ constexpr int index(char c) {
         return 43;
     case ',':
         return 44;
+    case '=':
+        return 45;
+    case '*':
+        return 46;
+    case '(':
+        return 47;
+    case ')':
+        return 48;
+    case '#':
+        return 49;
+    case '_':
+        return 50;
     default:
         return -1;
     }

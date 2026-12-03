@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Check that a built .app.elf can be loaded by Viper's ELF loader, without running it.
 
-The loader (src/esp_elf.c, src/arch/esp_elf_xtensa.c) only loads a few sections
-by name, handles a few relocation types, and resolves undefined symbols from
-fixed export tables. An app that breaks one of those rules fails to load on the
-device, or before the loader reported relocation errors, loaded with null
-pointers. This script applies the same rules on the host:
+The loader (src/esp_elf.c, src/arch/esp_elf_xtensa.c and esp_elf_riscv.c)
+handles a few relocation types and resolves undefined symbols from fixed export
+tables; on Xtensa it also loads only a few sections, by name. An app that breaks
+one of those rules fails to load on the device, or before the loader reported
+relocation errors, loaded with null pointers. This script applies the same
+rules on the host:
 
-  - the file is a 32-bit little-endian Xtensa shared object
+  - the file is a 32-bit little-endian Xtensa or RISC-V shared object
   - the entry point is in .text
-  - every relocation type is one esp_elf_arch_relocate() handles
-  - every relocation's target address is inside a section the loader loads
-  - every R_XTENSA_RELATIVE pointer points into a loaded section, or one past
-    the end of one (an array's end pointer), as esp_elf_map_data_ptr() allows
-  - every undefined symbol a relocation needs is in an export table
+  - every relocation type is one esp_elf_arch_relocate() handles for its
+    architecture (on RISC-V: no TLS, COPY or IRELATIVE)
+  - every relocation's target address is inside a section the loader loads:
+    on Xtensa the sections it loads by name, on RISC-V, which it loads whole,
+    any allocated section
+  - every relative pointer (R_XTENSA_RELATIVE's stored address, R_RISCV_RELATIVE's
+    addend) points into a loaded section, or one past the end of one (an
+    array's end pointer), as esp_elf_map_data_ptr() allows
+  - every undefined symbol a relocation needs is in an export table, for its
+    architecture (exports/libgcc.txt is RISC-V's alone)
 
 Export tables are read from the loader's sources: the libc and ESP-IDF tables in
 src/esp_elf_symbol.c, and Viper's exports from exports/*.txt, the lists the
@@ -44,6 +50,8 @@ import sys
 import gen_exports  # same folder
 
 EM_XTENSA = 94
+EM_RISCV = 243
+PT_LOAD = 1
 ET_DYN = 3
 
 SHT_PROGBITS = 1
@@ -65,6 +73,22 @@ SUPPORTED_RELOCATIONS = {
     R_XTENSA_JMP_SLOT: "R_XTENSA_JMP_SLOT",
     R_XTENSA_RELATIVE: "R_XTENSA_RELATIVE",
 }
+
+R_RISCV_NONE = 0
+R_RISCV_32 = 1
+R_RISCV_RELATIVE = 3
+R_RISCV_JUMP_SLOT = 5
+RISCV_RELOCATIONS = {
+    R_RISCV_32: "R_RISCV_32",
+    R_RISCV_RELATIVE: "R_RISCV_RELATIVE",
+    R_RISCV_JUMP_SLOT: "R_RISCV_JUMP_SLOT",
+}
+# Named in the error, since the build flags were chosen to keep them out
+RISCV_UNWANTED = {4: "R_RISCV_COPY", 58: "R_RISCV_IRELATIVE"}
+RISCV_UNWANTED.update({t: "a TLS relocation" for t in range(6, 13)})
+
+# Lines in exports/*.txt for one architecture's firmware only
+ARCH_OPTIONS = {EM_XTENSA: "IDF_TARGET_ARCH_XTENSA", EM_RISCV: "IDF_TARGET_ARCH_RISCV"}
 
 DEFAULT_SRC = pathlib.Path(__file__).resolve().parent.parent / "src"
 
@@ -139,6 +163,26 @@ def read_exports(src_dir):
     return exports
 
 
+def arch_only_exports(src_dir):
+    """{option: names} for the export lines marked "if CONFIG_<option>" with
+    an architecture option (ARCH_OPTIONS)."""
+    names = {option: set() for option in ARCH_OPTIONS.values()}
+    for path in sorted((src_dir.parent / "exports").glob("*.txt")):
+        for line in path.read_text().splitlines():
+            m = re.match(r"^\s*([A-Za-z_]\w*).*\bif\s+CONFIG_(\w+)\s*$", line.split("#", 1)[0])
+            if m and m.group(2) in names:
+                names[m.group(2)].add(m.group(1))
+    return names
+
+
+def exports_for(exports, arch_only, machine):
+    """The names a firmware for `machine` exports: all but the other
+    architectures' own."""
+    mine = ARCH_OPTIONS.get(machine)
+    others = set().union(*(n for option, n in arch_only.items() if option != mine))
+    return exports - others
+
+
 def read_levels(src_dir):
     """{name: API level} from exports.lock beside exports/ (empty if missing)."""
     lock = src_dir.parent / "exports.lock"
@@ -170,9 +214,10 @@ def c_string(data, offset):
     return data[offset:end].decode("utf-8", "replace")
 
 
-def check(path, exports, imports=None):
+def check(path, exports, imports=None, arch_only=None):
     """Problems with the file (empty if none). Adds the names it imports from
-    the firmware to `imports` when given."""
+    the firmware to `imports` when given. `arch_only` (arch_only_exports())
+    leaves out the exports only the other architecture's firmware has."""
     data = path.read_bytes()
     problems = []
 
@@ -181,10 +226,10 @@ def check(path, exports, imports=None):
     if data[4] != 1 or data[5] != 1:
         return ["not a 32-bit little-endian ELF"]
 
-    (e_type, e_machine, _, e_entry, _, e_shoff, _, _, _, _, e_shentsize, e_shnum,
-     e_shstrndx) = struct.unpack_from("<HHIIIIIHHHHHH", data, 16)
-    if e_machine != EM_XTENSA:
-        problems.append(f"machine is {e_machine}, not Xtensa ({EM_XTENSA})")
+    (e_type, e_machine, _, e_entry, e_phoff, e_shoff, _, _, e_phentsize, e_phnum, e_shentsize,
+     e_shnum, e_shstrndx) = struct.unpack_from("<HHIIIIIHHHHHH", data, 16)
+    if e_machine not in (EM_XTENSA, EM_RISCV):
+        problems.append(f"machine is {e_machine}, not Xtensa ({EM_XTENSA}) or RISC-V ({EM_RISCV})")
     if e_type != ET_DYN:
         problems.append(f"ELF type is {e_type}, not a shared object ({ET_DYN})")
     if problems:
@@ -198,7 +243,31 @@ def check(path, exports, imports=None):
         Section(c_string(data, shstr_offset + s[0]), s[1], s[2], s[3], s[4], s[5], s[6])
         for s in raw
     ]
-    loaded = [s for s in sections if is_loaded(s) and s.size]
+    riscv = e_machine == EM_RISCV
+    if arch_only is not None:
+        exports = exports_for(exports, arch_only, e_machine)
+    if riscv:
+        # Loaded whole (esp_elf_load_segment()): every allocated section
+        loaded = [s for s in sections if s.flags & SHF_ALLOC and s.size]
+        # The loader copies the PT_LOAD segments by their program headers and
+        # finds sections by their section headers, so the two must agree.
+        # (strip --remove-section=.riscv.attributes once moved the code
+        # segment's address by 0x20 and nothing else.)
+        segments = [struct.unpack_from("<IIIIII", data, e_phoff + i * e_phentsize)
+                    for i in range(e_phnum)]
+        segments = [seg for seg in segments if seg[0] == PT_LOAD]
+        for sec in loaded:
+            nobits = sec.type == SHT_NOBITS
+            if not any(vaddr <= sec.addr and
+                       sec.addr + sec.size <= vaddr + (memsz if nobits else filesz) and
+                       (nobits or sec.offset - offset == sec.addr - vaddr)
+                       for _, offset, vaddr, _, filesz, memsz in segments):
+                problems.append(f"{sec.name} at 0x{sec.addr:x} (file offset 0x{sec.offset:x}) "
+                                "isn't where a PT_LOAD segment puts it")
+        if problems:
+            return problems
+    else:
+        loaded = [s for s in sections if is_loaded(s) and s.size]
 
     def loaded_section(addr):
         for sec in loaded:
@@ -233,17 +302,56 @@ def check(path, exports, imports=None):
     elif not text.contains(e_entry):
         problems.append(f"entry point {describe(e_entry)} is not in .text")
 
+    def import_or_local(where, sym_name, st_value):
+        """A symbol the app defines (in a loaded section), or one the firmware exports"""
+        if st_value:
+            if loaded_section(st_value) is None:
+                problems.append(f"{where}: {sym_name} is at {describe(st_value)}")
+            return
+        if imports is not None:
+            imports.add(sym_name)
+        if sym_name not in exports:
+            problems.append(f"{where}: {sym_name} isn't exported by the firmware")
+
+    def check_riscv(where, r_type, r_offset, r_addend, sym_name, st_value):
+        if r_type in RISCV_UNWANTED or r_type not in RISCV_RELOCATIONS:
+            what = RISCV_UNWANTED.get(r_type, f"relocation type {r_type}")
+            problems.append(f"{where}: {what} isn't supported by the loader"
+                            + (f" (symbol {sym_name})" if sym_name else ""))
+            return
+        type_name = RISCV_RELOCATIONS[r_type]
+        target = loaded_section(r_offset)
+        if target is None or r_offset + 4 > target.addr + target.size:
+            problems.append(f"{where}: {type_name} target {describe(r_offset)}")
+            return
+        if target.type == SHT_NOBITS:
+            problems.append(f"{where}: {type_name} target is in {target.name}")
+            return
+        if r_type == R_RISCV_RELATIVE:
+            _, problem = pointer_section(r_addend & 0xFFFFFFFF)
+            if problem:
+                problems.append(f"{where}: R_RISCV_RELATIVE points to {problem}")
+        elif not sym_name and not st_value:
+            problems.append(f"{where}: {type_name} with no symbol")
+        else:
+            import_or_local(where, sym_name, st_value)
+
     for rela_sec in (s for s in sections if s.type == SHT_RELA):
         symtab = sections[rela_sec.link]
         strtab = sections[symtab.link]
         for i in range(rela_sec.size // 12):
-            r_offset, r_info, _ = struct.unpack_from("<IIi", data, rela_sec.offset + i * 12)
+            r_offset, r_info, r_addend = struct.unpack_from("<IIi", data,
+                                                            rela_sec.offset + i * 12)
             r_type = r_info & 0xFF
             r_sym = r_info >> 8
             st_name, st_value = struct.unpack_from("<II", data, symtab.offset + r_sym * 16)
             sym_name = c_string(data, strtab.offset + st_name) if st_name else ""
             where = f"{rela_sec.name}[{i}] at 0x{r_offset:x}"
 
+            if riscv:
+                if r_type != R_RISCV_NONE:
+                    check_riscv(where, r_type, r_offset, r_addend, sym_name, st_value)
+                continue
             if r_type == R_XTENSA_NONE:
                 # Does nothing; the linker leaves these for dynamic relocations
                 # it reserved and didn't need (libgcc's 64-bit division makes
@@ -275,14 +383,7 @@ def check(path, exports, imports=None):
                 if sym_name not in exports:
                     problems.append(f"{where}: {sym_name} isn't exported by the firmware")
             elif r_type == R_XTENSA_JMP_SLOT:
-                if st_value:
-                    if loaded_section(st_value) is None:
-                        problems.append(f"{where}: {sym_name} is at {describe(st_value)}")
-                else:
-                    if imports is not None:
-                        imports.add(sym_name)
-                    if sym_name not in exports:
-                        problems.append(f"{where}: {sym_name} isn't exported by the firmware")
+                import_or_local(where, sym_name, st_value)
 
     return problems
 
@@ -304,12 +405,13 @@ def main():
         parser.error("no .app.elf files given")
 
     exports = read_exports(args.src)
+    arch_only = arch_only_exports(args.src)
     levels = read_levels(args.src)
     failed = False
     highest = 1
     for path in args.elf:
         imports = set()
-        problems = check(path, exports, imports)
+        problems = check(path, exports, imports, arch_only)
         level = api_level(imports, levels)
         highest = max(highest, level)
         if problems:

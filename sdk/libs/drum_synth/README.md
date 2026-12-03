@@ -1,6 +1,6 @@
 # drum_synth
 
-Status: implemented (milestone 1 of [docs/plans/drum_machine.md](../../docs/plans/drum_machine.md)); current as of 2026-11-05.
+Status: implemented (milestone 1 of [docs/plans/drum_machine.md](../../docs/plans/drum_machine.md)), plus the cowbell and the mixer; current as of 2026-12-02.
 
 Renders parameterized drum voices to mono 16-bit PCM. It's the synthesis half of the planned drum machine: a kit renders when it loads or a sound is edited, and the Drum Machine app's mixer (`apps/drum_machine/`, an ELF app that compiles this library in with `VIPER_LIBS drum_synth`) plays the samples. Standard library only, so the same code builds for the device and the host simulator.
 
@@ -12,8 +12,9 @@ Renders parameterized drum voices to mono 16-bit PCM. It's the synthesis half of
 | `snare` | Two sine modes (1 : 1.8) with a short pitch drop, plus high- and low-passed noise | `tune` Hz, `tone`, `body_decay` s, `noise_decay` s, `snappy` |
 | `hat` | The 808's six square oscillators (band-limited) and some noise, band-passed, enveloped, high-passed | `tune` semitones, `decay` s, `tone`, `noise` |
 | `clap` | Band-passed noise in repeated bursts, then a wider tail | `tone` Hz, `spread` s, `bursts`, `decay` s, `width` |
+| `cowbell` | The 808's two square oscillators (540 and 800 Hz), a two-stage envelope and a band-pass, plus a band-passed noise strike | `tune` and `tone` semitones, `interval` ratio, `resonance`, `attack`, `punch` and `ring` s, `body`, `strike`, `strike_tone` Hz, `strike_decay` s |
 
-Decay times are to −60 dB. Unitless parameters run 0..1. Ranges and defaults are in `model_info(model).params`, which a UI can list. `kit_808()` holds the starter kit: kick, snare, closed hat, open hat, clap (both hats use `hat`).
+Decay times are to −60 dB. Unitless parameters run 0..1. The cowbell isn't in the starter kit; the Cowbell app (`apps/cowbell`) plays it. Ranges and defaults are in `model_info(model).params`, which a UI can list. `kit_808()` holds the starter kit: kick, snare, closed hat, open hat, clap (both hats use `hat`).
 
 ## Use
 
@@ -45,6 +46,10 @@ while (!r.done() && !cancelled) {
 - **Cost:** no allocation while rendering (one small object per `Renderer`), floats, and no transcendental functions per sample. Coefficients follow the sample rate, so lengths and pitches match at any rate.
 
 Preset text is `model param=value ...` (`format_voice`, `parse_voice`); left-out parameters keep their defaults. `encode_wav` writes a 16-bit PCM WAV.
+
+## Mixer
+
+`drum_mixer.hpp` (`drum::Mixer`) plays rendered voices from an audio tap: pads with gain, pan and choke groups, up to 16 voices at once, a 16-step sequencer timed to the frame, and sample replacement that never frees on the audio thread. The Drum Machine (`apps/drum_machine`, whose README describes it in full) and the Cowbell app use it. Its tests are `sim/tests/test_drum_mixer.cpp` (`[drum-mixer]`).
 
 ## Versioning
 

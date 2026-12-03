@@ -1,5 +1,5 @@
-sdk 2.8.0
+sdk 2.9.0
 abi 2 (firmware runs 2 to 2)
-api 8
+api 9
 esp-idf 5.5
 lvgl 9.3.0

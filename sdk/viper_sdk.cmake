@@ -69,8 +69,12 @@ macro(_viper_elf_setup)
     # Apps run from PSRAM, where the S3's atomic compare-and-swap (S32C1I)
     # doesn't work. Like the firmware (ESP-IDF's
     # CONFIG_STDATOMIC_S32C1I_SPIRAM_WORKAROUND), compile atomics into calls
-    # to the firmware's __atomic_* functions (exports/cxx.txt) instead.
-    list(APPEND cflags -mdisable-hardware-atomics)
+    # to the firmware's __atomic_* functions (exports/cxx.txt) instead. A
+    # RISC-V chip's atomics (the A extension) work from PSRAM; the export
+    # table still names the __atomic_* calls there (esp_elf_riscv_atomics.c).
+    if(CONFIG_IDF_TARGET_ARCH_XTENSA)
+        list(APPEND cflags -mdisable-hardware-atomics)
+    endif()
 
     # The app SDK's headers (viper_app.h)
     list(APPEND cflags -I${VIPER_SDK_INCLUDE_DIR})
@@ -117,6 +121,15 @@ macro(_viper_elf_setup)
     # .rela.plt; the loader reads every SHT_RELA section, whatever its name.
     list(APPEND cflags -Wl,-z,nocombreloc)
 
+    # RISC-V apps load as one image that keeps the link's layout
+    # (esp_elf_load_segment()), so ld's 4 KB page alignment between the code
+    # and data segments would be a gap of up to 4 KB in every loaded app.
+    # Nothing maps them by page: align them to 16 bytes instead.
+    if(CONFIG_IDF_TARGET_ARCH_RISCV)
+        list(APPEND cflags -Wl,-z,max-page-size=16
+                           -Wl,-z,common-page-size=16)
+    endif()
+
     # Enable this options to remove unnecessary sections in
     list(APPEND cflags -Wl,--strip-all
                        -Wl,--strip-debug
@@ -142,9 +155,10 @@ macro(_viper_elf_setup)
         list(APPEND strip_flags --remove-section=.xt.lit
                                 --remove-section=.xt.prop
                                 --remove-section=.xtensa.info)
-    elseif(CONFIG_IDF_TARGET_ARCH_RISCV)
-        list(APPEND strip_flags --remove-section=.riscv.attributes)
     endif()
+    # RISC-V's .riscv.attributes stays: a PT_RISCV_ATTRIBUTES segment points
+    # at it, and strip removing it rewrote the code segment's address 0x20
+    # too high (binutils 2.43), which would shift the whole loaded image
 
     # Get the linker path (replace gcc with ld)
     string(REPLACE "-gcc" "-ld" CMAKE_LINKER ${CMAKE_C_COMPILER})
@@ -156,6 +170,41 @@ macro(_viper_elf_setup)
     # exported symbols); see tool/check_app_elf.py
     idf_build_get_property(python PYTHON)
     set(check_app_elf "${VIPER_SDK_TOOL_DIR}/check_app_elf.py")
+
+    # The app links with the compiler driver, which needs the chip's
+    # architecture and float ABI to pick the right libgcc. On RISC-V that's
+    # -march/-mabi, in the toolchain's flags (a response file in IDF 5.5);
+    # the Xtensa compiler is built for its one chip.
+    set(_viper_link_arch_flags "")
+    set(_viper_libgcc -lgcc)
+    if(CONFIG_IDF_TARGET_ARCH_RISCV)
+        separate_arguments(_viper_link_arch_flags UNIX_COMMAND "${CMAKE_C_FLAGS}")
+        # libgcc, less the members a shared object can't hold: their
+        # functions come from the firmware (exports/libgcc.txt)
+        execute_process(COMMAND ${CMAKE_C_COMPILER} ${_viper_link_arch_flags}
+                                -print-libgcc-file-name
+                        OUTPUT_VARIABLE _viper_libgcc_full
+                        OUTPUT_STRIP_TRAILING_WHITESPACE
+                        RESULT_VARIABLE _viper_libgcc_result)
+        if(NOT _viper_libgcc_result EQUAL 0 OR NOT EXISTS "${_viper_libgcc_full}")
+            message(FATAL_ERROR "Can't find libgcc for this chip (${_viper_libgcc_full})")
+        endif()
+        string(REPLACE "-elf-gcc" "-elf-objdump" _viper_objdump ${CMAKE_C_COMPILER})
+        string(REPLACE "-elf-gcc" "-elf-ar" _viper_ar ${CMAKE_C_COMPILER})
+        string(REPLACE "-elf-gcc" "-elf-nm" _viper_nm ${CMAKE_C_COMPILER})
+        set(_viper_libgcc "${CMAKE_BINARY_DIR}/viper_libgcc/libgcc.a")
+        # exports/ is beside this file in the repo and in the SDK
+        set(_viper_libgcc_exports "${ELF_LOADER_DIR}/exports/libgcc.txt")
+        add_custom_command(OUTPUT ${_viper_libgcc}
+            COMMAND ${python} ${VIPER_SDK_TOOL_DIR}/riscv_pic_libgcc.py
+                    --objdump ${_viper_objdump} --ar ${_viper_ar} --nm ${_viper_nm}
+                    --exports ${_viper_libgcc_exports}
+                    ${_viper_libgcc_full} ${_viper_libgcc}
+            DEPENDS ${_viper_libgcc_full} ${_viper_libgcc_exports}
+                    ${VIPER_SDK_TOOL_DIR}/riscv_pic_libgcc.py
+            COMMENT "libgcc for a RISC-V ELF app, less what a shared object can't hold"
+            VERBATIM)
+    endif()
 endmacro()
 
 # Links the static libraries `libs` (with libgcc) into `elf_app`, strips it,
@@ -167,25 +216,31 @@ macro(_viper_elf_link output elf_app libs deps)
     # libgcc: the compiler's helpers for what the chip can't do in one
     # instruction (float division, 64-bit conversions), linked into the app
     # like any compiler's output. -nostdlib leaves it out otherwise.
-    list(APPEND _viper_link_libs -lgcc)
+    list(APPEND _viper_link_libs ${_viper_libgcc})
     get_filename_component(_viper_elf_stem ${elf_app} NAME_WE)
     set(module_check_elf "${CMAKE_BINARY_DIR}/${_viper_elf_stem}.module_check.elf")
     set(module_check_map "${CMAKE_BINARY_DIR}/${_viper_elf_stem}.module_check.map")
-    add_custom_command(OUTPUT ${output}
-        COMMAND ${CMAKE_C_COMPILER} ${cflags} ${_viper_link_libs} -o ${elf_app}
-        COMMAND ${CMAKE_STRIP} ${strip_flags} ${elf_app}
-        # Run linker check to validate ELF can be relocated
-        # This validates that the ELF structure is compatible with the loader
-        # The -r flag creates a relocatable object, validating the ELF can be processed
-        COMMAND ${CMAKE_LINKER}
+    # A link of the app against module_check.ld's layout (Xtensa only: the
+    # RISC-V linker refuses it, discarding .got.plt, and check_app_elf.py
+    # checks what the loader needs on both)
+    set(_viper_module_check "")
+    if(NOT CONFIG_IDF_TARGET_ARCH_RISCV)
+        set(_viper_module_check COMMAND ${CMAKE_LINKER}
             -T ${MODULE_CHECK_LD}
             -Map=${module_check_map}
             -nostdlib
             --unresolved-symbols=ignore-all
             -o ${module_check_elf}
-            ${elf_app}
+            ${elf_app})
+    endif()
+    add_custom_command(OUTPUT ${output}
+        COMMAND ${CMAKE_C_COMPILER} ${_viper_link_arch_flags} ${cflags} ${_viper_link_libs}
+                -o ${elf_app}
+        COMMAND ${CMAKE_STRIP} ${strip_flags} ${elf_app}
+        ${_viper_module_check}
         COMMAND ${python} ${check_app_elf} ${elf_app}
         DEPENDS ${deps} ${MODULE_CHECK_LD} ${check_app_elf}
+                $<$<BOOL:${CONFIG_IDF_TARGET_ARCH_RISCV}>:${_viper_libgcc}>
         COMMENT "Build ELF: ${elf_app} and check that the loader can load it"
         )
 endmacro()

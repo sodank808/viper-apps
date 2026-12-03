@@ -52,11 +52,28 @@ constexpr ParamInfo kClapParams[] = {
 };
 static_assert(std::size(kClapParams) == clap::Count);
 
+constexpr ParamInfo kCowbellParams[] = {
+    {"tune", "Tune", Unit::Semitones, -24.0f, 12.0f, -2.0f},
+    {"interval", "Interval", Unit::Ratio, 1.05f, 2.5f, 1.481f},
+    {"tone", "Tone", Unit::Semitones, -24.0f, 24.0f, 0.0f},
+    {"resonance", "Resonance", Unit::Amount, 0.0f, 1.0f, 0.37f},
+    {"attack", "Attack", Unit::Seconds, 0.0f, 0.1f, 0.0f},
+    {"punch", "Punch", Unit::Seconds, 0.005f, 0.5f, 0.06f},
+    {"body", "Body", Unit::Amount, 0.0f, 1.0f, 0.25f},
+    {"ring", "Ring", Unit::Seconds, 0.05f, 4.0f, 0.35f},
+    {"strike", "Strike", Unit::Amount, 0.0f, 1.0f, 0.4f},
+    {"strike_tone", "Strike tone", Unit::Hertz, 500.0f, 12000.0f, 4000.0f},
+    {"strike_decay", "Strike decay", Unit::Seconds, 0.001f, 0.1f, 0.015f},
+};
+static_assert(std::size(kCowbellParams) == cowbell::Count);
+static_assert(std::size(kCowbellParams) <= kMaxParams);
+
 constexpr ModelInfo kModels[] = {
     {Model::Kick, "kick", "Kick", 1, kKickParams},
     {Model::Snare, "snare", "Snare", 1, kSnareParams},
     {Model::Hat, "hat", "Hi-hat", 1, kHatParams},
     {Model::Clap, "clap", "Clap", 1, kClapParams},
+    {Model::Cowbell, "cowbell", "Cowbell", 1, kCowbellParams},
 };
 static_assert(std::size(kModels) == static_cast<size_t>(Model::Count));
 
@@ -267,6 +284,74 @@ class ClapVoice final : public Voice {
     float tail_env_ = 0.0f, tail_coef_ = 0.0f;
 };
 
+// The 808's cowbell: two square oscillators (540 and 800 Hz on the 808) mixed,
+// through a two-stage envelope (a fast "punch" and a slower ring) and a
+// band-pass, plus a burst of band-passed noise for the stick's strike.
+class CowbellVoice final : public Voice {
+  public:
+    static constexpr float kLowHz = 540.0f;
+    static constexpr float kFilterHz = 2640.0f;
+
+    CowbellVoice(const VoiceParams &p, float accent, uint32_t seed, float sr)
+        : noise_(seed ^ 0x434F5742u) {
+        const float ratio = semitones_to_ratio(p.get(cowbell::Tune));
+        const float low = kLowHz * ratio;
+        low_.set(low, sr, noise_.unit());
+        high_.set(low * p.get(cowbell::Interval), sr, noise_.unit());
+        const float q = 0.5f * std::pow(16.0f, p.get(cowbell::Resonance)); // 0.5..8
+        bp_.set(kFilterHz * ratio * semitones_to_ratio(p.get(cowbell::Tone)), q, sr);
+        hp_.set(350.0f * ratio, 0.7f, sr);
+
+        attack_frames_ = static_cast<size_t>(p.get(cowbell::Attack) * sr);
+        const float body = p.get(cowbell::Body);
+        punch_ = 1.0f - body;
+        ring_ = body;
+        punch_coef_ = decay_coef(p.get(cowbell::Punch), sr);
+        ring_coef_ = decay_coef(p.get(cowbell::Ring), sr);
+
+        // Band-passed noise is much quieter than the bell at the same level, so
+        // full Strike is about as loud as the bell
+        strike_env_ = 3.0f * p.get(cowbell::Strike) * (0.7f + 0.3f * accent);
+        strike_coef_ = decay_coef(p.get(cowbell::StrikeDecay), sr);
+        strike_filter_.set(p.get(cowbell::StrikeTone), 0.9f, sr);
+
+        const float strike_seconds = p.get(cowbell::StrikeDecay);
+        excitation_frames_ =
+            attack_frames_ + static_cast<size_t>(std::max(0.005f, strike_seconds) * sr);
+    }
+
+    float calibration() const override { return 0.75f; }
+
+    void process(float *out, size_t frames) override {
+        for (size_t i = 0; i < frames; i++) {
+            float env = punch_ + ring_;
+            if (frame_ < attack_frames_) {
+                // The stages start decaying once the fade-in is done
+                env *= static_cast<float>(frame_) / static_cast<float>(attack_frames_);
+            } else {
+                punch_ *= punch_coef_;
+                ring_ *= ring_coef_;
+            }
+            frame_++;
+            const float osc = 0.5f * (low_.next() + high_.next());
+            const float bell = hp_.process(bp_.process(osc * env).bp_unity).hp;
+
+            const float strike = strike_filter_.process(noise_.next()).bp_unity * strike_env_;
+            strike_env_ *= strike_coef_;
+            out[i] = bell + strike;
+        }
+    }
+
+  private:
+    Noise noise_;
+    SquareOsc low_, high_;
+    Svf bp_, hp_, strike_filter_;
+    size_t frame_ = 0, attack_frames_ = 0;
+    float punch_ = 0.0f, punch_coef_ = 0.0f;
+    float ring_ = 0.0f, ring_coef_ = 0.0f;
+    float strike_env_ = 0.0f, strike_coef_ = 0.0f;
+};
+
 } // namespace
 
 const ModelInfo &model_info(Model model) {
@@ -340,6 +425,8 @@ std::unique_ptr<Voice> make_voice(const VoiceParams &params, float accent, uint3
         return std::make_unique<HatVoice>(p, accent, seed, sample_rate);
     case Model::Clap:
         return std::make_unique<ClapVoice>(p, accent, seed, sample_rate);
+    case Model::Cowbell:
+        return std::make_unique<CowbellVoice>(p, accent, seed, sample_rate);
     case Model::Count:
         break;
     }
