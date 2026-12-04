@@ -37,6 +37,7 @@ install_app.sh writes it into the installed info.json as "min_api".
 
 Usage: check_app_elf.py [--src <elf_loader/src>] <app.elf>...
        check_app_elf.py --api-level <app.elf>   (checks it, prints only its level)
+       check_app_elf.py --bundle-name <app.elf> (app.elf or app.riscv.elf, by its machine)
        check_app_elf.py --builtin-list          (prints builtin.list for the SDK)
 Exits 1 if any file has problems.
 """
@@ -405,12 +406,26 @@ def main():
                         help="print the loader's own exports in builtin.list's format and exit")
     parser.add_argument("--api-level", action="store_true",
                         help="print only the highest API level the files need")
+    parser.add_argument("--bundle-name", action="store_true",
+                        help="print only the file's name in an installed app's folder, by its "
+                        "architecture (app.elf or app.riscv.elf)")
     args = parser.parse_args()
     if args.builtin_list:
         sys.stdout.write(builtin_list(args.src))
         return 0
     if not args.elf:
         parser.error("no .app.elf files given")
+    if args.bundle_name:
+        if len(args.elf) != 1:
+            parser.error("--bundle-name takes one file")
+        data = args.elf[0].read_bytes()[:20]
+        machine = struct.unpack_from("<H", data, 18)[0] if data[:4] == b"\x7fELF" else None
+        names = {m: n for n, m in BUNDLE_ELF_NAMES.items()}
+        if machine not in names:
+            print(f"{args.elf[0]}: not an Xtensa or RISC-V ELF file", file=sys.stderr)
+            return 1
+        print(names[machine])
+        return 0
 
     exports = read_exports(args.src)
     arch_only = arch_only_exports(args.src)
