@@ -214,7 +214,7 @@ void R_ClearPlanes(void)
   lastopening = openings;
 
   // texture calculation
-  memset(cachedheight, 0, sizeof(cachedheight));
+  memset(cachedheight, 0, sizeof(*cachedheight) * MAX_SCREENHEIGHT); // Viper: allocated apart (doom_statics.cpp)
 
   // scale will be unit scale at SCREENWIDTH/2 distance
   basexscale = FixedDiv (viewsin,projection);
