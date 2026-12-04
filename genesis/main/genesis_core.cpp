@@ -85,7 +85,7 @@ namespace {
 // KB each) don't fit beside them and go to PSRAM, as does the 128 KB opcode
 // index. On the host (the simulator links apps statically, and the unit tests
 // build this file alone) the section means nothing.
-#ifdef __XTENSA__
+#ifdef ESP_PLATFORM // (the device, either chip; on the P4 the section stays in PSRAM)
 #define GENESIS_FAST_DATA __attribute__((section(".shared_dram")))
 #else
 #define GENESIS_FAST_DATA

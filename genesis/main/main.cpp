@@ -210,7 +210,7 @@ bool GenesisApp::start(const char *path) {
     // simulator, whose tests count on each frame being on the screen when
     // the next starts (the unit tests draw that way).
     genesis::set_threaded(true);
-#ifdef __XTENSA__
+#ifdef ESP_PLATFORM
     genesis::set_spare_time_drawing(true);
 #endif
     genesis::set_thread_starter([](pthread_t *thread, void *(*fn)(void *), void *arg) {

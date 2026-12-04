@@ -27,7 +27,7 @@ set(engine_options
 # both. newlib takes int32_t's type from __INT32_TYPE__, so the engine's own
 # files get int again. Only these files: the app's code and the SDK keep
 # ESP-IDF's types, and calls between them are the same either way.
-if(CMAKE_C_COMPILER MATCHES "xtensa")
+if(CMAKE_C_COMPILER MATCHES "xtensa|riscv32-esp")
     list(APPEND engine_options -U__INT32_TYPE__ -D__INT32_TYPE__=int)
 endif()
 # (The music player too: dbopl works out every sample)
