@@ -1,6 +1,6 @@
 # gfx
 
-Status: implemented and growing; current as of 2026-11-11. Used by Blocks, Turbo Blast, Fruit Merge, Pumpkin Smash, Crew Tasks, Claw, Neon Drive, After Dark, Cradle, Marble Maze, Arcade, SkiFree, and the 1-bit games through MacCanvas (Dino, Invaders, Missile Command, Stratego, StuntCopter). The plan for the rest is `docs/plans/game_api_consolidation.md`, Phase 2.
+Status: implemented and growing; current as of 2026-12-10. Used by Blocks, Turbo Blast, Fruit Merge, Pumpkin Smash, Crew Tasks, Claw, Neon Drive, After Dark, Cradle, Marble Maze, Arcade, SkiFree, and the 1-bit games through MacCanvas (Dino, Invaders, Missile Command, Stratego, StuntCopter), and the Sprite Stack demo. The plan for the rest is `docs/plans/game_api_consolidation.md`, Phase 2.
 
 Drawing into any RGB565 buffer, usually the frame a VideoBlit app draws each frame. Header-only (the component has no sources and no `REQUIRES`), with no LVGL, ESP-IDF or `System` calls, so built-in apps, ELF apps and the sim's tests share it.
 
@@ -21,6 +21,7 @@ Drawing into any RGB565 buffer, usually the frame a VideoBlit app draws each fra
 | `gfx/ui.hpp` | Menus for framebuffer games: `Menu` (action, toggle, choice and number rows; `update()` from `ui::Keys`, `draw()` centered or as labels and values), `dialog()` (a bordered box, a heading, an optional menu), `hint_bar()` (the system hint bar's look: button chips and labels, B at the right end), and `Theme` (colors named as in `ui_theme.hpp`, font, scales, an outline or glow around text). The app plays its own sounds for each `Result` |
 | `gfx/lobby.hpp` | `ui::LobbyView`: the link play lobby for framebuffer games, the same pages as the LVGL lobby (`ui::LobbyScreen`). It draws a `LobbySnapshot` (plain data: fixed-size text, no pointers) and turns `ui::Keys` into a `LobbyCommand`; it knows nothing of the link. Built-in games fill the snapshot from `viper::link::Lobby` with `ui::lobby_snapshot()` (`components/ui/include/lobby_snapshot.hpp`); ELF games will get the same layout from the C API (Phase 3 of `docs/design/multiplayer.md`). `notice()` shows a line in a box for a few seconds |
 | `gfx/present.hpp` | `fit_integer()`: the whole-number scale a layout fits the panel at, and where it's centered. `MonoPresenter`: a black and white canvas (a byte per pixel) to the panel, 1:1, scaled up, or averaged to gray, as MacCanvas presents |
+| `gfx/sprite_stack.hpp` | Sprite stacking: fake-3D models drawn as a pile of turned, squashed slices. `SpriteStack` (a model, from `tools/sprite_stack.py`), `StackPose`, `draw_stack` (flat or lit), `draw_stack_shadow`, `StackNormals`/`StackShades`/`StackLight` for lighting that stays put while a model turns, and `StackCanvas` (an art-resolution picture with a mask: shadows darkened once, one outline, an integer scale-up). How to make models and draw them: `docs/sprite_stacking.md` |
 
 ```cpp
 // In an ELF app's loop()
@@ -34,6 +35,8 @@ viper_frame_end(0);
 The surface doesn't own or present the pixels: the app gets the frame and sends it, as before. `set_clip()` keeps drawing inside an area; `reset_clip()` undoes it.
 
 Games laid out for 320x240 draw on `Surface(fb, w, h).centered(320, 240)`: (0, 0) is the layout's top left, and drawing can still reach the margins around it (`clear()` fills them too).
+
+`tools/sprite_stack.py` turns four orthographic views, a slice strip or a MagicaVoxel `.vox` into a model header (standard library Python; `docs/sprite_stacking.md`). `tools/gen_unscii.py` generates `font_unscii8.hpp`.
 
 `gfx/benchmark.hpp` holds the cases the GFX Bench app (`apps/gfx_bench`) times, in the app and in the firmware; it isn't part of the drawing API.
 
