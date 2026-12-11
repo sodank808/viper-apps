@@ -148,7 +148,11 @@ typedef struct {
 /* The app's own folder, with its info.json, app.elf and whatever was
  * installed with them: for fopen(), e.g. "/sdcard/apps/app.viper.jokes", and
  * the same folder as LVGL names it, e.g. "Z:/apps/app.viper.jokes", for
- * lv_image_set_src(). Valid from create() until destroy() returns. */
+ * lv_image_set_src(). Valid from create() until destroy() returns.
+ * An app installed as a package is one file, e.g.
+ * "/sdcard/apps/app.viper.jokes.zpp", which fopen(), opendir(), stat(),
+ * access() and LVGL read like the folder: read-only. Save files belong in
+ * viper_data_path() either way. */
 const char *viper_app_path(void);
 const char *viper_app_lvgl_path(void);
 
