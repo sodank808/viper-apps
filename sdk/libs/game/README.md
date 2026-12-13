@@ -1,12 +1,23 @@
 # game
 
-Status: implemented; current as of 2026-11-11. `game::Rng` and `game::InputSync` (lockstep for link play; tested in the sim and used by Pong's versus mode, which is the worked example (`components/apps/pong/README.md`), and by NES netplay; played on two units at close range, 2026-11-11, not yet at range); the rest is planned in `docs/plans/game_api_consolidation.md` (Phase 4).
+Status: implemented; current as of 2026-12-12. `game::Rng`, `game::TouchEdge`, and `game::InputSync` (lockstep for link play; tested in the sim and used by Pong's versus mode, which is the worked example (`components/apps/pong/README.md`), and by NES netplay; played on two units at close range, 2026-11-11, not yet at range); the rest is planned in `docs/plans/game_api_consolidation.md` (Phase 4).
 
 Helpers games share: plain C++, header-only, with no LVGL, ESP-IDF or `System` calls. Built-in apps, ELF apps and the sim's tests all use the same code.
 
 - **Built-in apps:** add `game` to the component's `REQUIRES`.
 - **ELF apps:** `set(VIPER_LIBS game)` before `project_elf()` in the app's `CMakeLists.txt` (`apps/README.md`, "Game libraries").
 - **Tests:** `sim/tests/test_game_libs.cpp`; `InputSync` in `sim/tests/test_input_sync.cpp` (`[input_sync]`).
+
+## `game::TouchEdge` (`game/touch_edge.hpp`)
+
+Rising-edge detector for a held boolean (touch down, a button, …). `update(pressed)` returns true on the first frame it is true after being false:
+
+```cpp
+game::TouchEdge tap;
+if (tap.update(input.touch_down)) {
+    // began this frame
+}
+```
 
 ## `game::Rng` (`game/rng.hpp`)
 
