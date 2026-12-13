@@ -6,8 +6,9 @@
 // are fixed width unless they give an advance for each character.
 //
 // kFont5x7: capitals, digits and punctuation (incl. # = * ( ) _ for Curves
-// kernels), from Blocks (and Turbo Blast's + and ,). Lower case draws as
-// capitals; characters it doesn't have draw as spaces.
+// kernels, and & ? % ' for titles and copy), from Blocks (and Turbo Blast's
+// + and ,). Lower case draws as capitals; characters it doesn't have draw
+// as spaces.
 //
 // Part of gfx's platform-free drawing library; see components/gfx/README.md.
 
@@ -131,6 +132,10 @@ inline constexpr Glyph kGlyphs[] = {
     glyph(')', "  #  "  "   # "  "    #"  "    #"  "    #"  "   # "  "  #  "),
     glyph('#', " # # "  " # # "  "#####"  " # # "  "#####"  " # # "  " # # "),
     glyph('_', "     "  "     "  "     "  "     "  "     "  "     "  "#####"),
+    glyph('&', " ##  "  "#  # "  "# #  "  " ##  "  "# # #"  "#  # "  " ## #"),
+    glyph('?', " ### "  "#   #"  "    #"  "   # "  "  #  "  "     "  "  #  "),
+    glyph('%', "#   #"  "#  # "  "   # "  "  #  "  " #   "  " #  #"  "#   #"),
+    glyph('\'', " ##  "  " ##  "  "  #  "  "     "  "     "  "     "  "     "),
 };
 // clang-format on
 
@@ -178,6 +183,14 @@ constexpr int index(char c) {
         return 49;
     case '_':
         return 50;
+    case '&':
+        return 51;
+    case '?':
+        return 52;
+    case '%':
+        return 53;
+    case '\'':
+        return 54;
     default:
         return -1;
     }

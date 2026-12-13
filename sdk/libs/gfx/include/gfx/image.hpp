@@ -194,6 +194,102 @@ inline void blit(Surface &s, const Image &img, int x, int y, Flip flip = Flip::N
     });
 }
 
+// Nearest-neighbor stretch of `src` (in image space) into `dst` (on the
+// surface), with optional a32 (0..32). Used by nine-patch panels and any
+// UI that needs a non-integer scale without rotation.
+inline void blit_stretched(Surface &s, const Image &img, Rect src, Rect dst, uint32_t a32 = 32) {
+    src = src.intersect(Rect{0, 0, img.w, img.h});
+    if (src.w <= 0 || src.h <= 0 || dst.w <= 0 || dst.h <= 0 || !img.data) {
+        return;
+    }
+    // Map each surface pixel to the corresponding image pixel in `src`
+    const int sx0 = src.x, sy0 = src.y, sw = src.w, sh = src.h;
+    const int dx0 = dst.x, dy0 = dst.y, dw = dst.w, dh = dst.h;
+    auto to_ix = [=](int sx) { return sx0 + ((sx - dx0) * sw) / dw; };
+    auto to_iy = [=](int sy) { return sy0 + ((sy - dy0) * sh) / dh; };
+    image_detail::draw(s, img, dst, to_ix, to_iy, nullptr, a32);
+}
+
+// Stretch the whole image into `dst`
+inline void blit_stretched(Surface &s, const Image &img, Rect dst, uint32_t a32 = 32) {
+    blit_stretched(s, img, Rect{0, 0, img.w, img.h}, dst, a32);
+}
+
+// Godot-style NinePatchRect: corners stay 1:1, edges stretch on one axis,
+// center stretches on both. Margins are the fixed border sizes in the
+// source image (and the unstretched border on the destination).
+inline void blit_nine_patch(Surface &s, const Image &img, Rect dst, int ml, int mt, int mr, int mb,
+                            uint32_t a32 = 32) {
+    if (!img.data || img.w <= 0 || img.h <= 0 || dst.w <= 0 || dst.h <= 0) {
+        return;
+    }
+    ml = std::min(ml, std::min(img.w, dst.w / 2));
+    mr = std::min(mr, std::min(img.w - ml, dst.w - ml));
+    mt = std::min(mt, std::min(img.h, dst.h / 2));
+    mb = std::min(mb, std::min(img.h - mt, dst.h - mt));
+
+    const int sw_mid = std::max(0, img.w - ml - mr);
+    const int sh_mid = std::max(0, img.h - mt - mb);
+    const int dw_mid = std::max(0, dst.w - ml - mr);
+    const int dh_mid = std::max(0, dst.h - mt - mb);
+
+    const int sx[3] = {0, ml, img.w - mr};
+    const int sw[3] = {ml, sw_mid, mr};
+    const int sy[3] = {0, mt, img.h - mb};
+    const int sh[3] = {mt, sh_mid, mb};
+    const int dx[3] = {dst.x, dst.x + ml, dst.x + ml + dw_mid};
+    const int dw[3] = {ml, dw_mid, mr};
+    const int dy[3] = {dst.y, dst.y + mt, dst.y + mt + dh_mid};
+    const int dh[3] = {mt, dh_mid, mb};
+
+    for (int ry = 0; ry < 3; ry++) {
+        if (sh[ry] <= 0 || dh[ry] <= 0) {
+            continue;
+        }
+        for (int rx = 0; rx < 3; rx++) {
+            if (sw[rx] <= 0 || dw[rx] <= 0) {
+                continue;
+            }
+            blit_stretched(s, img, Rect{sx[rx], sy[ry], sw[rx], sh[ry]},
+                           Rect{dx[rx], dy[ry], dw[rx], dh[ry]}, a32);
+        }
+    }
+}
+
+// Fill `dst` by repeating `tile`, with a pixel scroll offset (ox, oy).
+// Useful for menu / playfield backgrounds.
+inline void blit_tiled(Surface &s, const Image &tile, Rect dst, int ox = 0, int oy = 0) {
+    if (!tile.data || tile.w <= 0 || tile.h <= 0) {
+        return;
+    }
+    dst = dst.intersect(s.clip);
+    if (dst.empty()) {
+        return;
+    }
+    // Normalize offsets into [0, tile size)
+    ox %= tile.w;
+    if (ox < 0) {
+        ox += tile.w;
+    }
+    oy %= tile.h;
+    if (oy < 0) {
+        oy += tile.h;
+    }
+    int start_x = dst.x - ((dst.x + ox) % tile.w);
+    if (start_x > dst.x) {
+        start_x -= tile.w;
+    }
+    int start_y = dst.y - ((dst.y + oy) % tile.h);
+    if (start_y > dst.y) {
+        start_y -= tile.h;
+    }
+    for (int y = start_y; y < dst.bottom(); y += tile.h) {
+        for (int x = start_x; x < dst.right(); x += tile.w) {
+            blit(s, tile, x, y);
+        }
+    }
+}
+
 // The image's shape in one color, at a32 / 32: a shadow, a silhouette, a
 // flash on a hit, or an A8 glyph or mask
 inline void blit_tinted(Surface &s, const Image &img, int x, int y, Pixel tint, uint32_t a32 = 32,

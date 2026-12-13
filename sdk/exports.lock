@@ -69,6 +69,7 @@ asin 3
 atan2 3
 atan2f 1
 atanf 1
+atof 10
 atoi 1
 atol 3
 cbrtf 1
@@ -426,6 +427,7 @@ strncpy 1
 strpbrk 3
 strspn 3
 strstr 1
+strtof 10
 strtok 1
 tan 3
 tanf 1
