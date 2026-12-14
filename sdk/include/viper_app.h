@@ -68,7 +68,7 @@ extern "C" {
  * arrived in, check_app_elf.py reports the level an app needs, and its
  * installed info.json says so as "min_api". viper_api_level() is the running
  * firmware's. Written by check_exports_lock.py --update; don't edit. */
-#define VIPER_API_LEVEL 11
+#define VIPER_API_LEVEL 12
 
 typedef enum {
     VIPER_RENDER_LVGL = 0,       /* build an LVGL UI under the container */
@@ -174,6 +174,16 @@ void viper_app_handle_back(int handle);
  * this way and gets it back. Returns false, and does nothing, when there's no
  * app `bundle_id`. */
 bool viper_app_launch(const char *bundle_id, const char *const *argv, int argc);
+
+/* viper_app_launch(), giving the app `bundle_id` arguments of its own: it
+ * opens with the `argc` strings in `argv` (its viper_app_arg()), and when it
+ * closes, this app opens again with the `back_argc` strings in `back_argv`.
+ * A launcher hands a game a link play invitation this way
+ * (VIPER_LINK_INVITE_PREFIX in viper_link.h) and still gets back to the same
+ * spot. Returns false, and does nothing, when there's no app `bundle_id`.
+ * New in API level 12. */
+bool viper_app_launch_args(const char *bundle_id, const char *const *argv, int argc,
+                           const char *const *back_argv, int back_argc);
 
 /* viper_app_launch() for a URL: closes this app and opens `url` with the app
  * that handles its scheme, e.g. "gbc:///sdcard/roms/lsdj.gb" opens that ROM

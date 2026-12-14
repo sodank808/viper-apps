@@ -442,6 +442,7 @@ viper_app_handle_back 1
 viper_app_installed 11
 viper_app_keep_awake 1
 viper_app_launch 1
+viper_app_launch_args 12
 viper_app_lvgl_path 1
 viper_app_open_url 7
 viper_app_path 1
@@ -474,6 +475,7 @@ viper_imu_accel 1
 viper_imu_available 1
 viper_imu_gyro 1
 viper_link_close 1
+viper_link_invite 12
 viper_link_lobby 1
 viper_link_now_us 1
 viper_link_open 1

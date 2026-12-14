@@ -17,6 +17,7 @@ viper_app_lvgl_path
 viper_app_exit
 viper_app_handle_back
 viper_app_launch
+viper_app_launch_args
 viper_app_open_url
 viper_app_installed
 viper_app_argc
@@ -88,6 +89,7 @@ viper_text_entry_poll
 # Link play (viper_link.h, docs/design/multiplayer.md "ELF apps")
 viper_link_open
 viper_link_close
+viper_link_invite
 viper_link_lobby
 viper_link_start
 viper_link_set_settings
