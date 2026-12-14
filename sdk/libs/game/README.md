@@ -1,12 +1,45 @@
 # game
 
-Status: implemented; current as of 2026-12-12. `game::Rng`, `game::TouchEdge`, and `game::InputSync` (lockstep for link play; tested in the sim and used by Pong's versus mode, which is the worked example (`components/apps/pong/README.md`), and by NES netplay; played on two units at close range, 2026-11-11, not yet at range); the rest is planned in `docs/plans/game_api_consolidation.md` (Phase 4).
+Status: implemented; current as of 2026-12-13. `game::Rng`, `game::TouchEdge`, geometry (`Vec2`, `Box`), `FixedStep`, `Pool`, tile collision and line of sight (tested in the sim; Dungeon Delve, `docs/plans/dungeon_delve_port.md`, is their first user), and `game::InputSync` (lockstep for link play; tested in the sim and used by Pong's versus mode, which is the worked example (`components/apps/pong/README.md`), and by NES netplay; played on two units at close range, 2026-11-11, not yet at range); the rest is planned in `docs/plans/game_api_consolidation.md` (Phase 4).
 
 Helpers games share: plain C++, header-only, with no LVGL, ESP-IDF or `System` calls. Built-in apps, ELF apps and the sim's tests all use the same code.
 
 - **Built-in apps:** add `game` to the component's `REQUIRES`.
 - **ELF apps:** `set(VIPER_LIBS game)` before `project_elf()` in the app's `CMakeLists.txt` (`apps/README.md`, "Game libraries").
 - **Tests:** `sim/tests/test_game_libs.cpp`; `InputSync` in `sim/tests/test_input_sync.cpp` (`[input_sync]`).
+
+## Geometry (`game/geometry.hpp`)
+
+`game::Vec2` (arithmetic, `dot`, `length`, `normalized`, and `bounce(normal)`, Godot's) and `game::Box` (a float box: corner and size, half-open edges, `overlaps`, `contains`, `center`, `moved`), plus `box_around`, `circles_overlap`, `circle_box`, `lerp`, `ease_out_quad` and `ease_in_out`. They're the game library's own, so it doesn't need `gfx`, whose `Rect` is whole pixels for drawing and whose `Vec2` is a plain point for shapes.
+
+## `game::FixedStep` (`game/fixed_step.hpp`)
+
+The accumulator games copy, so a game updates in steps of one length at any frame rate:
+
+```cpp
+game::FixedStep clock(16667);                 // 60 steps a second
+clock.reset();                                // in create() and resume()
+for (int n = clock.advance(now->dt_ms * 1000); n > 0; --n) {
+    update(clock.step_s());
+}
+draw(clock.alpha());                          // 0..1 into the next step
+return clock.ms_until_next();
+```
+
+It's fed the time since the last frame (an ELF app's `dt_ms`), not a clock, so it works the same for built-in and ELF apps and in the sim. A frame longer than `max_catch_up_us` (250 ms) counts as that long, and at most `max_steps` (4) run per call, with the rest of the backlog dropped: a slow device slows the game rather than spiralling. `reset()` makes the first `advance()` run a step at once; `reset(false)` waits a whole step.
+
+## `game::Pool<T, N>` (`game/pool.hpp`)
+
+N fixed slots for things that come and go (bullets, particles, enemies): no heap after construction, and an item never moves, so pointers to it stay good until it's removed. `spawn()` gives a value-initialized `T` in a free slot (null when full; freed slots aren't reused straight away), `remove(item)`, `remove_if(pred)`, `clear()`, and a range-for over the live items in slot order. Removing during the loop is safe; an item spawned during it may or may not be visited in that pass.
+
+## Tile collision and line of sight (`game/tile_collision.hpp`)
+
+For games on a grid of tiles. The grid stays the game's: each call takes a callback `solid(cx, cy)` (or `opaque`), so any map type works and the game decides what's off the map. Positions are in pixels, `tile` pixels a cell.
+
+- `move_box(box, delta, tile, solid)` moves a `Box` and stops it flush against solid cells, x first and then y, so a diagonal move into a wall slides along it (Godot's `move_and_slide`). It moves in steps of at most half a tile, so a fast box can't pass through a wall. The `TileHit` it returns says which axes stopped and which way; `hit.normal()` is the wall's normal, for `vel.bounce(hit.normal())`. The box should start clear of walls.
+- `box_blocked(box, tile, solid)` and `cells_under(box, tile)`: a box resting flush on a cell boundary isn't in the next cell.
+- `cells_on_line(a, b, tile, visit)` visits each cell a segment crosses, in order, each sharing an edge with the last (Amanatides and Woo); `visit` returns false to stop.
+- `line_of_sight(a, b, tile, opaque)` is true when no opaque cell lies between a and b. The two end cells don't count, so a torch on a wall still lights the floor and a monster against a wall can be seen.
 
 ## `game::TouchEdge` (`game/touch_edge.hpp`)
 
