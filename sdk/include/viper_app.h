@@ -68,7 +68,7 @@ extern "C" {
  * arrived in, check_app_elf.py reports the level an app needs, and its
  * installed info.json says so as "min_api". viper_api_level() is the running
  * firmware's. Written by check_exports_lock.py --update; don't edit. */
-#define VIPER_API_LEVEL 10
+#define VIPER_API_LEVEL 11
 
 typedef enum {
     VIPER_RENDER_LVGL = 0,       /* build an LVGL UI under the container */
@@ -181,6 +181,11 @@ bool viper_app_launch(const char *bundle_id, const char *const *argv, int argc);
  * `argv` as its arguments, as with viper_app_launch(). Returns false, and does
  * nothing, when no app handles the scheme. New in API level 7. */
 bool viper_app_open_url(const char *url, const char *const *argv, int argc);
+
+/* Whether viper_app_launch() would find the app `bundle_id`: built in, or an
+ * installed ELF app (on the home screen or only in the App Library). Opens
+ * nothing; a launcher dims the games that are missing. New in API level 11. */
+bool viper_app_installed(const char *bundle_id);
 
 /* The arguments the app was opened with: those an app it launched with
  * viper_app_launch() handed back, or none (argc 0) from the home screen.
