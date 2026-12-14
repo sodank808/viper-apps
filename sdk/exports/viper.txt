@@ -18,6 +18,7 @@ viper_app_exit
 viper_app_handle_back
 viper_app_launch
 viper_app_open_url
+viper_app_installed
 viper_app_argc
 viper_app_arg
 viper_app_keep_awake
