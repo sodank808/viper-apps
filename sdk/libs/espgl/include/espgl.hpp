@@ -15,6 +15,7 @@
 #include <limits>
 #include <memory>
 #include <set>
+#include <type_traits>
 #include <vector>
 
 namespace espgl {
@@ -99,6 +100,30 @@ public:
         ColorRGBA color;
     };
     
+    /// A vertex of a textured mesh: uv is the texture coordinate, in
+    /// textures across (0 to 1 is the texture once; beyond it, it repeats).
+    /// v = 0 is the texture's first row. The colors of a triangle's three
+    /// vertices are averaged and multiply its texels (white leaves them as
+    /// they are); lighting goes there.
+    struct TexturedVertex {
+        Vector3 position;
+        std::array<float, 2> uv;
+        ColorRGBA color;
+    };
+
+    /// An RGB565 texture: width x height texels, rows one after another, the
+    /// first at v = 0. Both sizes are powers of two, up to 4096 (a texture of
+    /// another size draws as plain color). Texels are sampled nearest, with
+    /// no mipmaps. When cutout is set, texels equal to kTransparentTexel
+    /// aren't drawn (leaves, fences, flags).
+    struct Texture {
+        const uint16_t* pixels = nullptr;
+        uint16_t width = 0;
+        uint16_t height = 0;
+        bool cutout = false;
+    };
+    static constexpr uint16_t kTransparentTexel = 0xF81F; ///< magenta
+
     // Line types
     struct Line {
         Vector3 start;
@@ -154,6 +179,16 @@ public:
     /// and viewport to window coordinates (pixels, y down) and depth (0 at the
     /// near plane, 1 at the far plane). False if the point is behind the camera.
     bool project(const Vector3& object, Vector3& window) const;
+
+    /// Frustum culling: whether a sphere in object coordinates (through the
+    /// current modelview and projection) can show on screen, that is, isn't
+    /// wholly behind the near plane or past a side of the view. Test an
+    /// object's bounding sphere before drawing it, and skip it when false,
+    /// before any of its vertices are transformed. It may say true for a
+    /// sphere just outside a corner of the view; it never says false for one
+    /// that shows. Nothing is culled at the far plane, as nothing is clipped
+    /// there.
+    bool sphereInView(const Vector3& center, float radius) const;
     
     // Rendering state
     void clearColor(float r, float g, float b, float a = 1.0f);
@@ -188,6 +223,18 @@ public:
     /// faster than drawTriangle() for meshes. Out-of-range indices are skipped.
     void drawIndexedTriangles(const Vertex* vertices, size_t vertex_count,
                               const uint16_t* indices, size_t index_count);
+    /// The same with a texture (see TexturedVertex and Texture). The texture
+    /// is read only during the call. Depth test and culling apply; blending
+    /// doesn't (use Texture::cutout for holes).
+    void drawIndexedTriangles(const TexturedVertex* vertices, size_t vertex_count,
+                              const uint16_t* indices, size_t index_count,
+                              const Texture& texture);
+    /// Lines between vertices[indices[i]] and vertices[indices[i + 1]], for
+    /// every whole pair in indices: a wireframe. Like drawLine(), but each
+    /// vertex is transformed once however many lines share it.
+    void drawIndexedLines(const Vector3* vertices, size_t vertex_count,
+                          const uint16_t* indices, size_t index_count,
+                          const ColorRGBA& color);
     void drawTriangleBarycentric(int x1, int y1, int x2, int y2, int x3, int y3, const ColorRGBA& c1, const ColorRGBA& c2, const ColorRGBA& c3);
     void drawWireframeCube(float size, const ColorRGBA& color);
     void drawSolidCube(float size, const ColorRGBA& color);
@@ -284,6 +331,7 @@ private:
     struct ClipVertex {
         Vector4 position;
         std::array<float, 4> color;
+        std::array<float, 2> uv{}; // in texels, when drawing a texture
     };
     // ...and after the perspective divide and viewport transform
     struct ScreenVertex {
@@ -291,6 +339,7 @@ private:
         float z;           // depth, 0 (near) to 1 (far)
         float inv_w;       // 1/w, for perspective-correct color
         std::array<float, 4> color;
+        float u = 0, v = 0; // texels, when drawing a texture
     };
     ScreenVertex toScreen(const ClipVertex& v) const;
     void drawClipTriangle(const ClipVertex& c1, const ClipVertex& c2, const ClipVertex& c3);
@@ -298,6 +347,17 @@ private:
     std::vector<ClipVertex> clip_scratch_;
     std::vector<ScreenVertex> screen_scratch_;
     void rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex& v2, const ScreenVertex& v3);
+    void rasterizeTexturedTriangle(const ScreenVertex& v1, const ScreenVertex& v2, const ScreenVertex& v3,
+                                   float area, int clip_x0, int clip_y0, int clip_x1, int clip_y1);
+    // drawIndexedTriangles() for either kind of vertex
+    template <class V>
+    void drawMesh(const V* vertices, size_t vertex_count, const uint16_t* indices, size_t index_count);
+    // Clips a line in clip coordinates and draws what's left
+    void drawClipLine(const Vector4& p0, const Vector4& p1, const ColorRGBA& color);
+    // The texture the triangle being drawn samples (null for plain color),
+    // set only during a textured drawIndexedTriangles()
+    const Texture* texture_ = nullptr;
+    int texture_shift_ = 0; // log2 of its width
 
     // Rasterization
     void drawLineBresenham(int x0, int y0, float z0, int x1, int y1, float z1, const ColorRGBA& color);

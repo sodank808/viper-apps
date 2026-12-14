@@ -351,6 +351,8 @@ inline EspGL::ScreenVertex EspGL::toScreen(const ClipVertex& v) const {
     result.z = v.position[2] * inv_w * 0.5f + 0.5f;
     result.inv_w = inv_w;
     result.color = v.color;
+    result.u = v.uv[0];
+    result.v = v.uv[1];
     return result;
 }
 
@@ -364,11 +366,52 @@ inline bool EspGL::project(const Vector3& object, Vector3& window) const {
     return true;
 }
 
+inline bool EspGL::sphereInView(const Vector3& center, float radius) const {
+    // The planes a point in clip coordinates is inside of (clipDistance()),
+    // taken back into object coordinates: each is a row of the MVP matrix
+    // plus or minus the w row (Gribb and Hartmann). Normalized, a plane gives
+    // the center's distance from it, and the sphere is outside it when that's
+    // less than -radius.
+    const Matrix4x4& m = mvp();
+    auto row = [&](int r) { return Vector4{m[r], m[4 + r], m[8 + r], m[12 + r]}; };
+    const Vector4 w = row(3);
+    for (int plane = 0; plane < detail::kClipPlaneCount; ++plane) {
+        const int axis = plane == 0 ? 2 : (plane - 1) / 2;    // near: z; left, right: x; bottom, top: y
+        const float sign = plane == 0 || plane % 2 == 1 ? 1.0f : -1.0f; // matches clipDistance()
+        const Vector4 r = row(axis);
+        const float a = w[0] + sign * r[0], b = w[1] + sign * r[1], c = w[2] + sign * r[2],
+                    d = w[3] + sign * r[3];
+        const float length = std::sqrt(a * a + b * b + c * c);
+        if (!(length > 0.0f)) continue; // degenerate: don't cull on it
+        if ((a * center[0] + b * center[1] + c * center[2] + d) < -radius * length) {
+            return false;
+        }
+    }
+    return true;
+}
+
 inline void EspGL::drawLine(const Vector3& start, const Vector3& end, const ColorRGBA& color) {
     const Matrix4x4& m = mvp();
-    Vector4 p0 = transformPoint(m, start);
-    Vector4 p1 = transformPoint(m, end);
+    drawClipLine(transformPoint(m, start), transformPoint(m, end), color);
+}
 
+inline void EspGL::drawIndexedLines(const Vector3* vertices, size_t vertex_count,
+                                    const uint16_t* indices, size_t index_count,
+                                    const ColorRGBA& color) {
+    if (!vertices || !indices || vertex_count == 0) return;
+    const Matrix4x4& m = mvp();
+    if (clip_scratch_.size() < vertex_count) clip_scratch_.resize(vertex_count);
+    for (size_t i = 0; i < vertex_count; ++i) {
+        clip_scratch_[i].position = transformPoint(m, vertices[i]);
+    }
+    for (size_t i = 0; i + 1 < index_count; i += 2) {
+        const size_t a = indices[i], b = indices[i + 1];
+        if (a >= vertex_count || b >= vertex_count) continue;
+        drawClipLine(clip_scratch_[a].position, clip_scratch_[b].position, color);
+    }
+}
+
+inline void EspGL::drawClipLine(const Vector4& p0, const Vector4& p1, const ColorRGBA& color) {
     // Clip the segment to the near and side planes (Liang-Barsky in clip
     // coordinates), so nothing behind the camera is projected and the screen
     // coordinates stay within the viewport.
@@ -415,16 +458,43 @@ inline void EspGL::drawTriangle(const Vertex& v1, const Vertex& v2, const Vertex
 
 inline void EspGL::drawIndexedTriangles(const Vertex* vertices, size_t vertex_count,
                                         const uint16_t* indices, size_t index_count) {
+    drawMesh(vertices, vertex_count, indices, index_count);
+}
+
+inline void EspGL::drawIndexedTriangles(const TexturedVertex* vertices, size_t vertex_count,
+                                        const uint16_t* indices, size_t index_count,
+                                        const Texture& texture) {
+    const auto pow2 = [](uint16_t n) { return n > 0 && n <= 4096 && (n & (n - 1)) == 0; };
+    if (texture.pixels && pow2(texture.width) && pow2(texture.height)) {
+        texture_ = &texture;
+        texture_shift_ = 0;
+        while ((1 << texture_shift_) < texture.width) ++texture_shift_;
+    }
+    drawMesh(vertices, vertex_count, indices, index_count);
+    texture_ = nullptr;
+}
+
+template <class V>
+inline void EspGL::drawMesh(const V* vertices, size_t vertex_count,
+                            const uint16_t* indices, size_t index_count) {
     if (!vertices || !indices || vertex_count == 0) return;
     // Transform each vertex once, and project the ones in front of the near plane
     const Matrix4x4& m = mvp();
-    clip_scratch_.resize(vertex_count);
-    screen_scratch_.resize(vertex_count);
+    // Grown, never shrunk: resizing up and down between meshes zeroed them
+    // on every call
+    if (clip_scratch_.size() < vertex_count) clip_scratch_.resize(vertex_count);
+    if (screen_scratch_.size() < vertex_count) screen_scratch_.resize(vertex_count);
     for (size_t i = 0; i < vertex_count; ++i) {
-        const Vertex& v = vertices[i];
+        const V& v = vertices[i];
         ClipVertex& clip = clip_scratch_[i];
         clip.position = transformPoint(m, v.position);
         clip.color = {float(v.color[0]), float(v.color[1]), float(v.color[2]), float(v.color[3])};
+        if constexpr (std::is_same_v<V, TexturedVertex>) {
+            // In texels, so the rasterizer steps them straight into the texture
+            if (texture_) {
+                clip.uv = {v.uv[0] * texture_->width, v.uv[1] * texture_->height};
+            }
+        }
         if (detail::clipDistance(clip.position, 0) >= 0.0f) {
             screen_scratch_[i] = toScreen(clip);
         }
@@ -482,7 +552,8 @@ inline void EspGL::drawClipTriangle(const ClipVertex& c1, const ClipVertex& c2, 
         }
         if ((da >= 0.0f) != (db >= 0.0f)) {
             const float t = da / (da - db);
-            polygon[count++] = {detail::lerp(a.position, b.position, t), detail::lerp(a.color, b.color, t)};
+            polygon[count++] = {detail::lerp(a.position, b.position, t), detail::lerp(a.color, b.color, t),
+                                detail::lerp(a.uv, b.uv, t)};
         }
     }
     if (count < 3) {
@@ -1023,6 +1094,25 @@ constexpr int kColorShift = 16;
 // level in 255, below what RGB565 shows. Spans that recede steeply get short
 // runs, down to a divide per pixel.
 constexpr int kPerspectiveRun = 16;
+
+// floor and ceil for floats well within int range, inline: the library's
+// floorf and ceilf are calls the rasterizers made on every row
+inline int floorToInt(float v) {
+    const int i = static_cast<int>(v);
+    return i - (v < static_cast<float>(i));
+}
+inline int ceilToInt(float v) {
+    const int i = static_cast<int>(v);
+    return i + (v > static_cast<float>(i));
+}
+
+// The first pixel whose center is at or past v, within [lo, hi] (lo for NaN)
+inline int firstPixel(float v, int lo, int hi) {
+    const float c = v - 0.5f;
+    if (!(c > static_cast<float>(lo))) return lo;
+    if (!(c < static_cast<float>(hi))) return hi;
+    return ceilToInt(c);
+}
 constexpr float kPerspectiveTolerance = 0.125f;
 
 // Fills n pixels of a span starting at dst (and depth, its depth buffer
@@ -1096,6 +1186,10 @@ inline void EspGL::rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex&
     const int clip_y1 = std::min<int>(viewport_y_ + viewport_height_, height_);
     if (clip_x0 >= clip_x1 || clip_y0 >= clip_y1) return;
     ++stats_.triangles;
+    if (texture_) {
+        rasterizeTexturedTriangle(v1, v2, v3, area, clip_x0, clip_y0, clip_x1, clip_y1);
+        return;
+    }
 
     // Plane equations for the attributes: a(x, y) = a1 + dadx * (x - x1) + dady * (y - y1)
     const float x21 = v2.x - v1.x, y21 = v2.y - v1.y;
@@ -1162,10 +1256,7 @@ inline void EspGL::rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex&
     const float slope_bc = c->y > b->y ? (c->x - b->x) / (c->y - b->y) : 0.0f;
     const bool long_on_left = b->x > a->x + (b->y - a->y) * slope_ac;
 
-    // The first pixel whose center is at or past v, within [lo, hi]
-    auto first_pixel = [](float v, int lo, int hi) {
-        return static_cast<int>(std::clamp(std::ceil(v - 0.5f), static_cast<float>(lo), static_cast<float>(hi)));
-    };
+    const auto first_pixel = detail::firstPixel;
     const int y_start = first_pixel(a->y, clip_y0, clip_y1);
     const int y_end = first_pixel(c->y, clip_y0, clip_y1);
     static constexpr int32_t kNoStep[4] = {};
@@ -1255,6 +1346,228 @@ inline void EspGL::rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex&
             }
             fill(dst + i, zbuf ? zbuf + i : nullptr, run, z, dz, color, step, 0);
             std::copy(next, next + 4, color);
+            i += run;
+        }
+    }
+
+    if (dirty_x0 < dirty_x1) {
+        if (depth_dirty_x0_ >= depth_dirty_x1_) {
+            depth_dirty_x0_ = dirty_x0;
+            depth_dirty_x1_ = dirty_x1;
+            depth_dirty_y0_ = dirty_y0;
+            depth_dirty_y1_ = dirty_y1;
+        } else {
+            depth_dirty_x0_ = std::min(depth_dirty_x0_, dirty_x0);
+            depth_dirty_x1_ = std::max(depth_dirty_x1_, dirty_x1);
+            depth_dirty_y0_ = std::min(depth_dirty_y0_, dirty_y0);
+            depth_dirty_y1_ = std::max(depth_dirty_y1_, dirty_y1);
+        }
+    }
+}
+
+namespace detail {
+
+// Texture coordinates in the span loops are 16.16 fixed point, in texels
+constexpr int kTexelShift = 16;
+// A run of a textured span steps at most this many texels (twice that by the
+// step past its last pixel), so the 16.16 coordinates can't overflow however
+// far a texture repeats
+constexpr float kMaxTexelsPerRun = 8192.0f;
+
+// Fills n pixels of a textured span starting at dst (and depth, its depth
+// buffer entries). z steps by dzdx as in fillSpan(); u and v are 16.16 texel
+// coordinates stepping by du and dv, wrapped to the texture (masks, and
+// `shift` the log2 of its width). A modulated texel is multiplied by mod / 256
+// per channel; a cutout texel (kTransparentTexel) is skipped, depth and all.
+template <bool kDepth, bool kModulate, bool kCutout>
+inline void fillTexturedSpan(uint16_t* dst, uint16_t* depth, int n, int32_t& z, int32_t dzdx,
+                             int32_t& u, int32_t& v, int32_t du, int32_t dv, const uint16_t* texels,
+                             int shift, uint32_t w_mask, uint32_t h_mask, const uint32_t (&mod)[3]) {
+    for (int i = 0; i < n; ++i) {
+        const uint16_t zi = static_cast<uint16_t>(z >> kDepthFraction);
+        if (!kDepth || zi < depth[i]) {
+            // Arithmetic shifts and masks wrap negative coordinates too
+            const uint32_t tx = static_cast<uint32_t>(u >> kTexelShift) & w_mask;
+            const uint32_t ty = static_cast<uint32_t>(v >> kTexelShift) & h_mask;
+            uint16_t t = texels[(ty << shift) | tx];
+            if (!kCutout || t != EspGL::kTransparentTexel) {
+                if (kModulate) {
+                    const uint32_t r = ((t >> 11) * mod[0]) >> 8;
+                    const uint32_t g = (((t >> 5) & 0x3F) * mod[1]) >> 8;
+                    const uint32_t b = ((t & 0x1F) * mod[2]) >> 8;
+                    t = static_cast<uint16_t>((r << 11) | (g << 5) | b);
+                }
+                if (kDepth) {
+                    depth[i] = zi;
+                }
+                dst[i] = t;
+            }
+        }
+        if (kDepth) {
+            z += dzdx;
+        }
+        u += du;
+        v += dv;
+    }
+}
+
+using TexturedSpanFill = void (*)(uint16_t*, uint16_t*, int, int32_t&, int32_t, int32_t&, int32_t&,
+                                  int32_t, int32_t, const uint16_t*, int, uint32_t, uint32_t,
+                                  const uint32_t (&)[3]);
+// Indexed by depth * 4 + modulate * 2 + cutout
+inline constexpr TexturedSpanFill kTexturedSpanFills[8] = {
+    fillTexturedSpan<false, false, false>, fillTexturedSpan<false, false, true>,
+    fillTexturedSpan<false, true, false>,  fillTexturedSpan<false, true, true>,
+    fillTexturedSpan<true, false, false>,  fillTexturedSpan<true, false, true>,
+    fillTexturedSpan<true, true, false>,   fillTexturedSpan<true, true, true>,
+};
+
+} // namespace detail
+
+// rasterizeTriangle() for a textured triangle, after its culling and clipping
+// bounds: the same edge walk, with texture coordinates in place of color.
+// They're perspective-correct the same way (exact at the ends of runs,
+// stepped linearly in between).
+inline void EspGL::rasterizeTexturedTriangle(const ScreenVertex& v1, const ScreenVertex& v2,
+                                             const ScreenVertex& v3, float area, int clip_x0,
+                                             int clip_y0, int clip_x1, int clip_y1) {
+    const Texture& tex = *texture_;
+    const float tex_w = tex.width, tex_h = tex.height;
+    const float inv_tex_w = 1.0f / tex_w, inv_tex_h = 1.0f / tex_h;
+
+    const float x21 = v2.x - v1.x, y21 = v2.y - v1.y;
+    const float x31 = v3.x - v1.x, y31 = v3.y - v1.y;
+    const float inv_d = -1.0f / area;
+    auto gradient = [&](float a1, float a2, float a3, float& ddx, float& ddy) {
+        const float d2 = a2 - a1, d3 = a3 - a1;
+        ddx = (d2 * y31 - d3 * y21) * inv_d;
+        ddy = (d3 * x21 - d2 * x31) * inv_d;
+    };
+    float dzdx, dzdy;
+    gradient(v1.z, v2.z, v3.z, dzdx, dzdy);
+    const bool depth = depth_test_enabled_ && depth_buffer_;
+
+    const float q_min = std::min({v1.inv_w, v2.inv_w, v3.inv_w});
+    const float q_max = std::max({v1.inv_w, v2.inv_w, v3.inv_w});
+    const bool perspective = (q_max - q_min) > q_max * (1.0f / 1024.0f);
+    float q1 = 1.0f, dqdx = 0.0f, dqdy = 0.0f, run_scale = 1e30f;
+    if (perspective) {
+        q1 = v1.inv_w;
+        gradient(v1.inv_w, v2.inv_w, v3.inv_w, dqdx, dqdy);
+        if (dqdx != 0.0f) {
+            run_scale = detail::kPerspectiveTolerance / std::abs(dqdx);
+        }
+    }
+    auto weight = [&](const ScreenVertex& sv) { return perspective ? sv.inv_w : 1.0f; };
+    const float s1 = v1.u * weight(v1), t1 = v1.v * weight(v1);
+    float dsdx, dsdy, dtdx, dtdy;
+    gradient(s1, v2.u * weight(v2), v3.u * weight(v3), dsdx, dsdy);
+    gradient(t1, v2.v * weight(v2), v3.v * weight(v3), dtdx, dtdy);
+
+    // The vertices' average color multiplies the texels
+    uint32_t mod[3];
+    bool modulate = false;
+    for (int k = 0; k < 3; ++k) {
+        const float c = std::clamp((v1.color[k] + v2.color[k] + v3.color[k]) * (1.0f / 3.0f), 0.0f, 255.0f);
+        mod[k] = static_cast<uint32_t>(c * (256.0f / 255.0f) + 0.5f);
+        modulate = modulate || mod[k] < 256;
+    }
+    const detail::TexturedSpanFill fill =
+        detail::kTexturedSpanFills[(depth ? 4 : 0) + (modulate ? 2 : 0) + (tex.cutout ? 1 : 0)];
+    const uint32_t w_mask = tex.width - 1u, h_mask = tex.height - 1u;
+
+    const ScreenVertex* a = &v1;
+    const ScreenVertex* b = &v2;
+    const ScreenVertex* c = &v3;
+    if (b->y < a->y) std::swap(a, b);
+    if (c->y < a->y) std::swap(a, c);
+    if (c->y < b->y) std::swap(b, c);
+    const float slope_ac = (c->x - a->x) / (c->y - a->y);
+    const float slope_ab = b->y > a->y ? (b->x - a->x) / (b->y - a->y) : 0.0f;
+    const float slope_bc = c->y > b->y ? (c->x - b->x) / (c->y - b->y) : 0.0f;
+    const bool long_on_left = b->x > a->x + (b->y - a->y) * slope_ac;
+    const auto first_pixel = detail::firstPixel;
+    const int y_start = first_pixel(a->y, clip_y0, clip_y1);
+    const int y_end = first_pixel(c->y, clip_y0, clip_y1);
+
+    int dirty_x0 = clip_x1, dirty_x1 = clip_x0, dirty_y0 = clip_y1, dirty_y1 = clip_y0;
+    for (int y = y_start; y < y_end; ++y) {
+        const float py = y + 0.5f;
+        const float x_long = a->x + (py - a->y) * slope_ac;
+        const float x_short = py < b->y ? a->x + (py - a->y) * slope_ab : b->x + (py - b->y) * slope_bc;
+        const int x_start = first_pixel(long_on_left ? x_long : x_short, clip_x0, clip_x1);
+        const int x_end = first_pixel(long_on_left ? x_short : x_long, clip_x0, clip_x1);
+        const int n = x_end - x_start;
+        if (n <= 0) continue;
+        stats_.fragments += n;
+        if (depth) {
+            dirty_x0 = std::min(dirty_x0, x_start);
+            dirty_x1 = std::max(dirty_x1, x_end);
+            dirty_y0 = std::min(dirty_y0, y);
+            dirty_y1 = y + 1;
+        }
+
+        const size_t offset = static_cast<size_t>(y) * width_ + x_start;
+        uint16_t* dst = pixels_ + offset;
+        uint16_t* zbuf = depth ? depth_buffer_.get() + offset : nullptr;
+        const float rel_y = py - v1.y;
+        const float rel_x = x_start + 0.5f - v1.x;
+        int32_t z = 0, dz = 0;
+        if (depth) {
+            const float z_row = v1.z + dzdy * rel_y;
+            z = detail::toDepth16(z_row + dzdx * rel_x);
+            if (n > 1) {
+                dz = (detail::toDepth16(z_row + dzdx * (rel_x + n - 1)) - z) / (n - 1);
+            }
+        }
+
+        const float q_row = q1 + dqdy * rel_y;
+        const float s_row = s1 + dsdy * rel_y;
+        const float t_row = t1 + dtdy * rel_y;
+        // The texel coordinates i pixels into the span
+        auto uv_at = [&](int i, float& u, float& v) {
+            const float x = rel_x + i;
+            const float scale = perspective ? 1.0f / std::max(q_row + dqdx * x, 1e-20f) : 1.0f;
+            u = std::clamp((s_row + dsdx * x) * scale, -1e7f, 1e7f);
+            v = std::clamp((t_row + dtdx * x) * scale, -1e7f, 1e7f);
+            if (!std::isfinite(u)) u = 0.0f;
+            if (!std::isfinite(v)) v = 0.0f;
+        };
+
+        float u0, v0;
+        uv_at(0, u0, v0);
+        for (int i = 0; i < n;) {
+            int run = n;
+            if (perspective) {
+                const float q = q_row + dqdx * (rel_x + i);
+                const float fit = std::min(q * run_scale, float(detail::kPerspectiveRun));
+                run = std::clamp(static_cast<int>(fit), 1, n - i);
+            }
+            const int steps = i + run < n ? run : run - 1;
+            float u1 = u0, v1n = v0;
+            if (steps > 0) {
+                uv_at(i + steps, u1, v1n);
+            }
+            // Start the run within the texture's first repeat, so the fixed
+            // point never overflows (the masks wrap it again anyway)
+            // (sizes are powers of two, so the reciprocals are exact)
+            const float base_u = static_cast<float>(detail::floorToInt(u0 * inv_tex_w)) * tex_w;
+            const float base_v = static_cast<float>(detail::floorToInt(v0 * inv_tex_h)) * tex_h;
+            constexpr float kOne = float(1 << detail::kTexelShift);
+            int32_t u = static_cast<int32_t>((u0 - base_u) * kOne);
+            int32_t v = static_cast<int32_t>((v0 - base_v) * kOne);
+            int32_t du = 0, dv = 0;
+            if (steps > 0) {
+                // One divide; float division is a library call on the S3
+                const float inv_steps = 1.0f / static_cast<float>(steps);
+                const float max_step = detail::kMaxTexelsPerRun * inv_steps;
+                du = static_cast<int32_t>(std::clamp((u1 - u0) * inv_steps, -max_step, max_step) * kOne);
+                dv = static_cast<int32_t>(std::clamp((v1n - v0) * inv_steps, -max_step, max_step) * kOne);
+            }
+            fill(dst + i, zbuf ? zbuf + i : nullptr, run, z, dz, u, v, du, dv, tex.pixels,
+                 texture_shift_, w_mask, h_mask, mod);
+            u0 = u1;
+            v0 = v1n;
             i += run;
         }
     }

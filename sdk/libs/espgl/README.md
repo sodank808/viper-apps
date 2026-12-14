@@ -1,6 +1,6 @@
 # EspGL - ESP32-S3 Software Rendering Engine
 
-Status: implemented; current as of 2026-11-24
+Status: implemented; current as of 2026-12-14
 
 EspGL is a software-based rendering engine designed to provide OpenGL-like functionality on the ESP32-S3. It supports basic 3D graphics operations including matrix transformations, wireframe rendering, and immediate mode drawing.
 
@@ -24,6 +24,8 @@ returns (see "Drawing into someone else's buffer" below).
 - **Wireframe Rendering**: Support for lines, line strips, and line loops
 - **Filled triangles**: flat or Gouraud (perspective-correct) color, depth
   test, alpha blending, back-face culling, and indexed meshes
+- **Textures**: RGB565, perspective-correct, repeating, modulated by vertex
+  color, with cutout texels
 - **Matrix Stack**: Push/pop matrix operations for complex transformations
 - **Viewport Management**: Flexible viewport and projection setup
 
@@ -102,10 +104,48 @@ gl->enable(espgl::EspGL::CULL_FACE);        // skip faces turned away
 gl->drawIndexedTriangles(vertices.data(), vertices.size(), indices.data(), indices.size());
 ```
 
+Wireframes drawn with `drawIndexedLines()` transform each vertex once too,
+instead of both ends of every line as `drawLine()` does:
+
+```cpp
+std::vector<espgl::EspGL::Vector3> points;
+std::vector<uint16_t> edges;                 // two per line
+gl->drawIndexedLines(points.data(), points.size(), edges.data(), edges.size(), {255, 255, 255, 255});
+```
+
 Wind front faces counterclockwise as the camera sees them (OpenGL's default;
 `frontFace(CW)` flips it). With `CULL_FACE` enabled, back faces of closed
 meshes are dropped before rasterizing, about half the triangles. The built-in
 solid cube and icosahedron are wound this way.
+
+### Textures
+
+A textured mesh uses `TexturedVertex` (position, `uv`, color) and passes the
+texture to `drawIndexedTriangles()`:
+
+```cpp
+std::vector<uint16_t> texels(64 * 32);     // RGB565, first row at v = 0
+espgl::EspGL::Texture texture{texels.data(), 64, 32};
+texture.cutout = true;                     // skip texels == kTransparentTexel
+std::vector<espgl::EspGL::TexturedVertex> vertices; // {position, {u, v}, color}
+gl->drawIndexedTriangles(vertices.data(), vertices.size(), indices.data(), indices.size(), texture);
+```
+
+- Both sides are powers of two, up to 4096; a texture of another size draws
+  the triangles in their vertex color instead.
+- `uv` is in textures across: 0 to 1 is the texture once, and it repeats
+  beyond that either way. v = 0 is the first row of `pixels` (as
+  `glTexImage2D` loads it; an image file's top row is usually v = 1).
+- Texels are sampled nearest, without mipmaps, so a texture far smaller on
+  screen than it is shimmers.
+- The average of a triangle's three vertex colors multiplies its texels
+  (white leaves them as they are): flat lighting or a tint, per triangle.
+- Cutout texels (`kTransparentTexel`, magenta 0xF81F) are skipped, depth and
+  all, for leaves and fences. Blending doesn't apply to textured triangles.
+- The texture is read only during the call; keep `pixels` alive until then.
+
+`apps/model_viewer` is the example: it decodes an `.obj`'s PNG textures with
+LVGL and draws them.
 
 ### Immediate Mode Drawing
 
@@ -150,7 +190,12 @@ gl->end();
 - `drawLine(start, end, color)`: Draw line between points
 - `drawTriangle(v1, v2, v3)`: Draw one filled triangle
 - `drawIndexedTriangles(vertices, count, indices, count)`: Draw a mesh
+- `drawIndexedTriangles(textured_vertices, count, indices, count, texture)`: Draw a textured mesh
+- `drawIndexedLines(points, count, indices, count, color)`: Draw a wireframe
 - `drawWireframeCube(size, color)`: Draw wireframe cube
+- `sphereInView(center, radius)`: False when a sphere (in model coordinates,
+  through the current matrices) is wholly outside the view, for skipping a
+  mesh before its vertices are transformed (frustum culling; no far plane)
 
 ### Frame Buffer
 
@@ -188,6 +233,12 @@ screen-space triangles to `rasterizeTriangle()`, a scanline rasterizer:
   meet at an edge, they can round to the same depth, and the one drawn first
   wins a few pixels; `CULL_FACE` avoids that (and is faster).
 
+A textured triangle goes through the same edge walk with texture
+coordinates in place of color, perspective-correct by the same runs. They're
+16.16 fixed point in texels, wrapped with a mask (hence powers of two), and
+each run starts again within the texture's first repeat, so a texture
+repeated thousands of times across a floor doesn't overflow them.
+
 `sim/tests/test_espgl.cpp` checks it against a reference rasterizer, that
 meshes cover every pixel once, that color is perspective-correct, and culling,
 viewports, blending, and that wild input (huge, degenerate, NaN) stays inside
@@ -224,12 +275,12 @@ X with `viperctl`). On the host, `./build-sim/tests/viper_sim_app_tests
 
 ## Limitations
 
-- No texture support
+- Textures are nearest-sampled, without mipmaps or filtering, and don't blend
 - Limited primitive types (no quads or polygons in immediate mode)
 - No lighting (light vertices yourself, as the demo's sphere does)
 
 ## Future Enhancements
 
-- Texture mapping
+- Mipmaps, for textures far smaller on screen than they are
 - Lighting and shading
 - More primitive types
