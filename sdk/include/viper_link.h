@@ -123,6 +123,29 @@ int viper_link_open(const viper_link_config_t *config);
  * the host), gives the radio back and forgets everything. Safe any time. */
 void viper_link_close(void);
 
+/* An invitation: a match agreed before the game opened, e.g. by players who
+ * walked up to its cabinet together in the Arcade's shared hall. The app that
+ * agreed it launches the game with one argument of the form
+ *
+ *     link-invite=<id, 8 hex digits>/<host|guest>/<players, 2 to 4>
+ *
+ * (viper_app_launch_args()). The id is fresh for each match, and the same on
+ * every unit; one of them hosts. */
+#define VIPER_LINK_INVITE_PREFIX "link-invite="
+
+/* Right after viper_link_open(), with one of the app's arguments: if it's an
+ * invitation, the lobby follows it by itself. The host opens a room for it and
+ * starts the game once all `players` are in; a guest joins that room, and
+ * only that one, and readies up. The lobby is shown meanwhile, and the game
+ * starts as from the usual lobby (VIPER_LINK_LOBBY_PLAYING). B, or 20 seconds
+ * without a start, drops the invitation and leaves the lobby on its first page,
+ * as a normal open does. Other units can't join a room for an invitation.
+ * VIPER_LINK_OK, VIPER_LINK_ERR_ARG if `arg` isn't a valid invitation (or
+ * asks for more players than the config's max_players), or
+ * VIPER_LINK_ERR_STATE when link play isn't open or the lobby has left its
+ * first page. New in API level 12. */
+int viper_link_invite(const char *arg);
+
 /* ---- The lobby ---- */
 
 #define VIPER_LINK_LOBBY_SHOWN   0  /* the lobby is on screen: it drew this frame */
