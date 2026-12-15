@@ -5,5 +5,9 @@
     "category": "Games",
     "url": "doom://",
     "extensions": [".wad"],
-    "icon_path": "icon.png"
+    "icon_path": "icon.png",
+    "version": "1.0.0",
+    "license": "GPL-2.0 (PrBoom)",
+    "source": "https://github.com/sodank808/viper-apps/tree/main/doom",
+    "needs_files": "A Doom IWAD (.wad) in roms/ on the SD card. The shareware doom1.wad is freely distributable; the full games' WADs are yours to supply."
 }
