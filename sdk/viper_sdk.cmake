@@ -245,6 +245,40 @@ macro(_viper_elf_link output elf_app libs deps)
         )
 endmacro()
 
+# Compiles component `c`'s sources into a static library of their own, with
+# the component's flags, include folders and per-file options but none of its
+# link dependencies, and sets `out_target` to it. An app links only its own
+# code (the firmware provides the rest at load time), yet the component's
+# library target depends on every IDF library it links against, so building
+# it builds ~480 IDF objects the app never uses.
+function(_viper_elf_app_lib c out_target)
+    idf_component_get_property(lib ${c} COMPONENT_LIB)
+    idf_component_get_property(dir ${c} COMPONENT_DIR)
+    get_target_property(srcs ${lib} SOURCES)
+    set(t viper_elf_${c})
+    add_library(${t} STATIC EXCLUDE_FROM_ALL ${srcs})
+    # Usage requirements, evaluated through the component's link closure
+    # without making this target depend on what it links
+    target_include_directories(${t} PRIVATE $<TARGET_PROPERTY:${lib},INCLUDE_DIRECTORIES>)
+    target_compile_options(${t} PRIVATE $<TARGET_PROPERTY:${lib},COMPILE_OPTIONS>)
+    target_compile_definitions(${t} PRIVATE $<TARGET_PROPERTY:${lib},COMPILE_DEFINITIONS>)
+    get_target_property(features ${lib} COMPILE_FEATURES)
+    if(features)
+        target_compile_features(${t} PRIVATE ${features})
+    endif()
+    # Source file properties belong to the folder that set them (the
+    # component's CMakeLists.txt): copy them to this one
+    foreach(src ${srcs})
+        foreach(prop COMPILE_OPTIONS COMPILE_DEFINITIONS INCLUDE_DIRECTORIES COMPILE_FLAGS)
+            get_source_file_property(v ${src} DIRECTORY ${dir} ${prop})
+            if(v)
+                set_source_files_properties(${src} PROPERTIES ${prop} "${v}")
+            endif()
+        endforeach()
+    endforeach()
+    set(${out_target} ${t} PARENT_SCOPE)
+endfunction()
+
 # One app: the project's main component (and any ELF_COMPONENTS and ELF_LIBS)
 # linked into <project>.app.elf
 macro(project_elf project_name)
@@ -255,17 +289,9 @@ macro(project_elf project_name)
     list(PREPEND ELF_COMPONENTS "main")
     if(ELF_COMPONENTS)
         foreach(c ${ELF_COMPONENTS})
-            list(APPEND elf_libs "esp-idf/${c}/lib${c}.a")
-
-            if(${CMAKE_GENERATOR} STREQUAL "Unix Makefiles")
-                add_custom_command(OUTPUT elf_${c}_app
-                        COMMAND +${CMAKE_MAKE_PROGRAM} "__idf_${c}/fast"
-                        COMMENT "Build Component: ${c}"
-                )
-                list(APPEND elf_dependeces "elf_${c}_app")
-            else()
-                list(APPEND elf_dependeces "idf::${c}")
-            endif()
+            _viper_elf_app_lib(${c} _viper_t)
+            list(APPEND elf_libs "$<TARGET_FILE:${_viper_t}>")
+            list(APPEND elf_dependeces ${_viper_t})
         endforeach()
     endif()
     if (ELF_LIBS)
@@ -286,8 +312,9 @@ macro(project_elfs)
     _viper_elf_setup()
     set(_viper_elf_outputs "")
     foreach(_viper_elf_name ${ARGN})
+        _viper_elf_app_lib(${_viper_elf_name} _viper_t)
         _viper_elf_link(elf_${_viper_elf_name}_app ${_viper_elf_name}.app.elf
-            "esp-idf/${_viper_elf_name}/lib${_viper_elf_name}.a" "idf::${_viper_elf_name}")
+            "$<TARGET_FILE:${_viper_t}>" ${_viper_t})
         list(APPEND _viper_elf_outputs elf_${_viper_elf_name}_app)
     endforeach()
     add_custom_target(elf ALL DEPENDS ${_viper_elf_outputs})
