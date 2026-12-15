@@ -1,6 +1,6 @@
 # Wolfenstein 3D
 
-Status: runs in the host simulator with the shareware episode; not yet tried on a device. Current as of 2026-12-15.
+Status: runs in the host simulator and on the Proto1 with the shareware episode. Current as of 2026-12-15.
 
 Wolfenstein 3D as an ELF app: [Wolf4SDL](https://github.com/KS-Presto/Wolf4SDL), the portable C port of [id Software's source](https://github.com/id-Software/wolf3d) (which is 16-bit DOS C and assembly), with Viper's platform in place of SDL. It plays the shareware episode, v1.4 (`*.WL1`).
 
@@ -12,7 +12,7 @@ id released the code, not the game's data. The shareware episode (Episode 1, "Es
 wolf3d/tools/fetch_shareware.sh
 ```
 
-downloads id's `1wolf14.zip` from the [gamers.org archive](https://www.gamers.org/pub/games/wolf3d/official/), checks its MD5, unpacks it (it's an ARJ archive inside the zip; needs 7-Zip, `brew install sevenzip`), and copies the eight `*.WL1` files into `wolf3d/assets/` (gitignored). The app looks for them first in its data folder (`viper_data_path()`: `data/app.viper.wolf3d/` on the SD card, or on fatfs without one), beside its config and saves, then beside its `app.elf`:
+downloads id's `1wolf14.zip` from the [gamers.org archive](https://www.gamers.org/pub/games/wolf3d/official/), checks its MD5, unpacks it (it's an ARJ archive inside the zip; needs 7-Zip, `brew install sevenzip`), and copies the eight `*.WL1` files into `wolf3d/assets/` (gitignored). The app looks for them first in its data folder (`viper_data_path()`: `data/app.viper.wolf3d/` on fatfs, or on the SD card in a build without fatfs), beside its config and saves, then beside its `app.elf`:
 
 - **Installed from the Store** (a `.zpp` package, which has no folder to copy files into): copy the eight files into its data folder.
 - **Installed from this repo:** `make` installs them with the app, beside its `app.elf`: copy `out/sdcard/elf_apps/app.viper.wolf3d/` to `apps/` on the device's SD card.
