@@ -4,5 +4,9 @@
     "type": "NATIVE",
     "category": "Games",
     "url": "elf://app.viper.wolf3d",
-    "icon_path": "icon.png"
+    "icon_path": "icon.png",
+    "version": "1.1.0",
+    "license": "GPL-2.0 (Wolf4SDL)",
+    "source": "https://github.com/sodank808/viper-apps/tree/main/wolf3d",
+    "needs_files": "The shareware episode's eight *.WL1 files (id's 1wolf14.zip, freely distributable) in its data folder: data/app.viper.wolf3d/ on the SD card. The full game's *.WL6 files aren't supported."
 }

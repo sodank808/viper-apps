@@ -181,7 +181,8 @@ TEST_CASE("Wolfenstein 3D without its data says what's missing and closes",
     const auto s = status();
     CHECK_FALSE(s.running);
     CHECK(s.message.find("vswap.wl1") != std::string::npos);
-    CHECK(s.message.find(installed().string()) != std::string::npos);
+    // It asks for them in its data folder, which a package install has too
+    CHECK(s.message.find((viper::paths::data() / kBundle).string()) != std::string::npos);
     wolf_shot("0_no_data");
 
     // Any button closes it

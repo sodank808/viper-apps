@@ -114,7 +114,7 @@ struct KeyEvent {
 
 struct Wolf {
     State state = State::Running;
-    std::string data_dir; // the app's folder, with the *.wl1 files
+    std::string data_dir; // where the *.wl1 files are: the data folder or the app's
     std::string save_dir; // the data folder, or empty
     std::string message;
     bool message_drawn = false;
@@ -489,17 +489,24 @@ void create(void *) {
     g->blocks.next = g->blocks.prev = &g->blocks;
     pthread_mutex_init(&g->mutex, nullptr);
     pthread_cond_init(&g->cond, nullptr);
-    g->data_dir = viper_app_path() ? viper_app_path() : ".";
+    const std::string app_dir = viper_app_path() ? viper_app_path() : ".";
     if (viper_data_path()) {
         g->save_dir = viper_data_path();
         make_dirs(g->save_dir); // the engine makes only the last folder
     }
 
-    const std::string missing = missing_data(g->data_dir);
-    if (!missing.empty()) {
-        viper_log("wolf3d: no game data in %s", g->data_dir.c_str());
-        show_message("WOLFENSTEIN 3D\n\nCopy the shareware data\n(*.WL1) into the app's folder:\n" +
-                     g->data_dir + "\n\nMissing:\n" + missing);
+    // The game's data goes in the data folder, beside the saves: an app
+    // installed as a package (from the Store) has no folder of its own to
+    // copy files into. A folder install may have them beside app.elf.
+    if (!g->save_dir.empty() && missing_data(g->save_dir).empty()) {
+        g->data_dir = g->save_dir;
+    } else if (missing_data(app_dir).empty()) {
+        g->data_dir = app_dir;
+    } else {
+        const std::string &where = g->save_dir.empty() ? app_dir : g->save_dir;
+        viper_log("wolf3d: no game data in %s", where.c_str());
+        show_message("WOLFENSTEIN 3D\n\nCopy the shareware data\n(*.WL1) into its data folder:\n" +
+                     where + "\n\nMissing:\n" + missing_data(where));
         return;
     }
 
