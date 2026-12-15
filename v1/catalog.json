@@ -1,0 +1,304 @@
+{
+ "format": 1,
+ "generated": "2026-12-15T05:19:27Z",
+ "apps": [
+  {
+   "id": "app.viper.blocks",
+   "name": "Blocks",
+   "category": "Games",
+   "summary": "Falling-block puzzles. Clear lines, or match colors, before the well fills up.",
+   "description": "Falling-block puzzles. Clear lines, or match colors, before the well fills up.\n\nD-Pad L/R: move\nDown: soft drop\nUp: hard drop\nA / B: turn (Trios: shift the colors)\nL / R: hold (Lines)\nSTART: pause menu\n\nLines, Trios and Virus, each in Marathon, Sprint, Ultra and Zen, plus Versus over link play.",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.blocks/icon.png",
+   "shots": [
+    "apps/app.viper.blocks/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.blocks/1.0.0/app.viper.blocks.zpp",
+    "size": 134347,
+    "sha256": "63349274bcf693532378342eabbd048c24672f276de7d4bddb51b12a58c2e8a6"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 1
+    }
+   }
+  },
+  {
+   "id": "app.viper.doom",
+   "name": "Doom",
+   "category": "Games",
+   "summary": "",
+   "description": "",
+   "version": "1.0.0",
+   "license": "GPL-2.0 (PrBoom)",
+   "source": "https://github.com/sodank808/viper-apps/tree/main/doom",
+   "needs_files": "A Doom IWAD (.wad) in roms/ on the SD card. The shareware doom1.wad is freely distributable; the full games' WADs are yours to supply.",
+   "icon": "apps/app.viper.doom/icon.png",
+   "package": {
+    "url": "apps/app.viper.doom/1.0.0/app.viper.doom.zpp",
+    "size": 1237619,
+    "sha256": "562a0bae0b4c2a268609f8a410a9d85a7b9c8c5ea1a64a4ae72318a202cfef15"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 9
+    }
+   }
+  },
+  {
+   "id": "app.viper.genesis",
+   "name": "Genesis",
+   "category": "Emulators",
+   "summary": "",
+   "description": "",
+   "version": "1.0.0",
+   "license": "GPL-3.0 (gwenesis); its Z80 core may not be sold",
+   "source": "https://github.com/sodank808/viper-apps/tree/main/genesis",
+   "needs_files": "Mega Drive / Genesis ROMs (.md, .gen, .smd) in roms/ on the SD card. None are included.",
+   "icon": "apps/app.viper.genesis/icon.png",
+   "package": {
+    "url": "apps/app.viper.genesis/1.0.0/app.viper.genesis.zpp",
+    "size": 1233075,
+    "sha256": "4f9e8599908f80fa8ee820b989aaa1a4e997ae0127a48f635e3d3a80f23e2d65"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 6
+    },
+    "riscv": {
+     "min_api": 9
+    }
+   }
+  },
+  {
+   "id": "app.viper.grit",
+   "name": "Grit",
+   "category": "Games",
+   "summary": "Artillery on sand: craters, cave-ins and buried tanks. Last tank standing wins the round.",
+   "description": "Artillery on sand: craters, cave-ins and buried tanks. Last tank standing wins the round.\n\nLeft/Right: aim\nUp/Down: power\nY held: fine steps\nL/R: weapon\nA: fire\nSTART: pause\n\n2 to 6 players, people taking turns or computer players of four levels. SANDBOX lets you blast the terrain freely.",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.grit/icon.png",
+   "shots": [
+    "apps/app.viper.grit/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.grit/1.0.0/app.viper.grit.zpp",
+    "size": 213994,
+    "sha256": "72b28e61f87bd31fd95b8c7218744aab6dd6ac2fbae14fcb7e5f98f936bf7a08"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 9
+    }
+   }
+  },
+  {
+   "id": "app.viper.kart_rally",
+   "name": "Kart Rally",
+   "category": "Games",
+   "summary": "A Mode 7 kart racer. Race computer karts on eight tracks, run a four-race cup, or race friends over link play.",
+   "description": "A Mode 7 kart racer. Race computer karts on eight tracks, run a four-race cup, or race friends over link play.\n\nA: gas\nB: brake, then reverse\nLeft/Right: steer\nR: hop; hold into a turn to drift\nL: use your item\nSTART: pause\n\nModes: Race, Cup, Link Race (up to 4 players).",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.kart_rally/icon.png",
+   "shots": [
+    "apps/app.viper.kart_rally/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.kart_rally/1.0.0/app.viper.kart_rally.zpp",
+    "size": 238409,
+    "sha256": "68d253ba989144ddc394ef108bdfc68634cfbf6306eb273fbbf7cc393990b1ef"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 6
+    },
+    "riscv": {
+     "min_api": 9
+    }
+   }
+  },
+  {
+   "id": "app.viper.minedoku",
+   "name": "Minedoku",
+   "category": "Games",
+   "summary": "Place one mine in every row, column and colored region. No two mines may touch, not even diagonally.",
+   "description": "Place one mine in every row, column and colored region. No two mines may touch, not even diagonally.\n\nD-pad: move\nA: place a mine\nB: mark a cell safe\nSTART: pack menu\n\nA wrong mine costs one of 3 lives. Every level can be solved by logic alone, no guessing.",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.minedoku/icon.png",
+   "shots": [
+    "apps/app.viper.minedoku/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.minedoku/1.0.0/app.viper.minedoku.zpp",
+    "size": 53136,
+    "sha256": "0f157091185180f7cbb5ed1e42228720673dc4efd0585cff2eddb5122f59446b"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 1
+    }
+   }
+  },
+  {
+   "id": "app.viper.orbit_gunner",
+   "name": "Orbit Gunner",
+   "category": "",
+   "summary": "Man a twin-cannon turret above a gas giant. Shoot down raiders and their plasma bolts before the station's shield runs out.",
+   "description": "Man a twin-cannon turret above a gas giant. Shoot down raiders and their plasma bolts before the station's shield runs out.\n\nTurn the device: swing the turret\nTip it: aim up and down\nD-Pad: turn and aim (no motion sensor needed)\nA or X (hold): fire. Fire in bursts; the guns overheat.\nL / R: swing a quarter turn\nSELECT or Y: recenter\nSTART / B: pause menu",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.orbit_gunner/icon.png",
+   "shots": [
+    "apps/app.viper.orbit_gunner/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.orbit_gunner/1.0.0/app.viper.orbit_gunner.zpp",
+    "size": 143546,
+    "sha256": "34b850a5110040a8fba19dde57ca04c48bc098268da487fbf884840190a9d2eb"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 9
+    }
+   }
+  },
+  {
+   "id": "app.viper.shove",
+   "name": "Shove",
+   "category": "Games",
+   "summary": "A temple of 13 Sokoban rooms. Push every crate onto a pressure plate to open the exit, then walk on to the next room.",
+   "description": "A temple of 13 Sokoban rooms. Push every crate onto a pressure plate to open the exit, then walk on to the next room.\n\nD-Pad: step and push (hold to keep going)\nB: undo\nY: redo\nHold X: restart the room\nSTART: pause menu\n\nRooms: D-Pad picks, L/R pages, A enters.",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.shove/icon.png",
+   "shots": [
+    "apps/app.viper.shove/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.shove/1.0.0/app.viper.shove.zpp",
+    "size": 160106,
+    "sha256": "99ad18eb1d6b77cd804e217764e15d472e27402261323470892d058925a79b90"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 1
+    }
+   }
+  },
+  {
+   "id": "app.viper.twenty48",
+   "name": "2048",
+   "category": "Games",
+   "summary": "The sliding-tile puzzle. Equal numbers merge when they meet; keep merging to reach 2048.",
+   "description": "The sliding-tile puzzle. Equal numbers merge when they meet; keep merging to reach 2048.\n\nD-Pad: slide all the tiles\nSTART: new game after game over",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.twenty48/icon.png",
+   "shots": [
+    "apps/app.viper.twenty48/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.twenty48/1.0.0/app.viper.twenty48.zpp",
+    "size": 35079,
+    "sha256": "da8fafa24ab2254fc9f90c9430b6b45242c95cdc2553ed413d8a592ac779e358"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 1
+    }
+   }
+  },
+  {
+   "id": "app.viper.warpfield",
+   "name": "Warpfield",
+   "category": "",
+   "summary": "An arena shooter on a neon grid that bends under every blast. The guns aim themselves; you fly, dodge and collect sparks for the multiplier.",
+   "description": "An arena shooter on a neon grid that bends under every blast. The guns aim themselves; you fly, dodge and collect sparks for the multiplier.\n\nD-Pad: fly\nA or Y (hold): lock the guns' aim\nL, R or X: bomb\nSTART / B: pause menu\nTouch: fly toward the finger",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.warpfield/icon.png",
+   "shots": [
+    "apps/app.viper.warpfield/shot-1.gif"
+   ],
+   "package": {
+    "url": "apps/app.viper.warpfield/1.0.0/app.viper.warpfield.zpp",
+    "size": 112467,
+    "sha256": "1e6d5e66f40491c0e20e5cd9ac227bd71d4dbb637157248869ff15638a9991c0"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    },
+    "riscv": {
+     "min_api": 1
+    }
+   }
+  },
+  {
+   "id": "app.viper.word_tiles",
+   "name": "Word Tiles",
+   "category": "Games",
+   "summary": "",
+   "description": "",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.word_tiles/icon.png",
+   "package": {
+    "url": "apps/app.viper.word_tiles/1.0.0/app.viper.word_tiles.zpp",
+    "size": 407352,
+    "sha256": "fd1602138db623dc97b74af5c34f231302077e813d8458f3550709cac30e9859"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    }
+   }
+  },
+  {
+   "id": "app.viper.word_weave",
+   "name": "Word Weave",
+   "category": "Games",
+   "summary": "",
+   "description": "",
+   "version": "1.0.0",
+   "license": "Freeware: free to download and use; all rights reserved",
+   "icon": "apps/app.viper.word_weave/icon.png",
+   "package": {
+    "url": "apps/app.viper.word_weave/1.0.0/app.viper.word_weave.zpp",
+    "size": 399139,
+    "sha256": "ebe29151c364fcccc4eac5fa22bf5f9876c9394ab67e077c728298ed97492560"
+   },
+   "builds": {
+    "xtensa": {
+     "min_api": 1
+    }
+   }
+  }
+ ]
+}
