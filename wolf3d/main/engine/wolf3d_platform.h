@@ -38,8 +38,8 @@ void wolf3d_set_playing(int playing);
 // Whether the menu (the control panel) is open
 void wolf3d_set_menu(int open);
 
-// Files. The game's data (*.wl1) is in the app's folder; its saves and
-// config in its data folder (NULL when there's none).
+// Files. The game's data (*.wl1) is in its data folder, or else the app's
+// folder; its saves and config in its data folder (NULL when there's none).
 FILE *wolf3d_fopen(const char *name, const char *mode);
 // How much of the page file (walls, sprites) to keep in memory, in bytes
 size_t wolf3d_page_cache_size(void);

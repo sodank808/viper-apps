@@ -3803,7 +3803,7 @@ CheckForEpisodes (void)
 // ENGLISH
 //
 #ifdef UPLOAD
-    FILE *vswap = fopen("vswap.wl1", "rb");     // Viper: in the app's folder
+    FILE *vswap = fopen("vswap.wl1", "rb");     // Viper: where the app found it
     if(vswap)
     {
         fclose(vswap);
