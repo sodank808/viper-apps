@@ -137,6 +137,13 @@ macro(_viper_elf_setup)
 
     list(APPEND cflags -Dmain=app_main)
 
+    # No debug info: the app is linked with --strip-all, so it only filled
+    # the build folder (Arcane Blade's 64 MB to 10 MB). The compiler's code
+    # is the same; the assembler encodes a few instructions differently
+    # (narrow or wide forms, branch relaxation), because -g's .loc lines
+    # change where it can make those choices.
+    list(APPEND cflags -g0)
+
     idf_build_set_property(COMPILE_OPTIONS "${cflags}" APPEND)
 
     # Remove more unused sections
