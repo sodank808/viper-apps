@@ -2,6 +2,8 @@
     "name": "Duke Nukem 3D",
     "shortname": "Duke3D",
     "type": "NATIVE",
+    "version": "1.0.0",
+    "license": "GPL-2.0 (Duke3D); Build engine: Ken Silverman's non-commercial license",
     "url": "elf://app.viper.duke3d",
     "icon_path": "icon.png"
 }
