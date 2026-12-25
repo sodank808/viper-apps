@@ -90,6 +90,7 @@ viper_text_entry_poll
 viper_link_open
 viper_link_close
 viper_link_invite
+viper_link_drop_in
 viper_link_lobby
 viper_link_start
 viper_link_set_settings
