@@ -68,7 +68,7 @@ extern "C" {
  * arrived in, check_app_elf.py reports the level an app needs, and its
  * installed info.json says so as "min_api". viper_api_level() is the running
  * firmware's. Written by check_exports_lock.py --update; don't edit. */
-#define VIPER_API_LEVEL 13
+#define VIPER_API_LEVEL 14
 
 typedef enum {
     VIPER_RENDER_LVGL = 0,       /* build an LVGL UI under the container */
@@ -264,6 +264,16 @@ void viper_app_keep_awake(int on);
  * UI kit's greys are fixed: components/ui/include/ui_theme.hpp). Read it in
  * create(); it changes only in Settings. New in API level 7. */
 uint32_t viper_theme_accent(void);
+
+/* The name of whoever this Viper belongs to, as they typed it in Settings
+ * ("Player name"): UTF-8, at most 16 bytes. Copies it NUL-terminated and cut
+ * to fit `size`, like snprintf, and returns its full length; or returns 0 and
+ * copies "" when they haven't set one, so a game can say "PLAYER 1" then. It's
+ * for players sharing this unit, the owner first; over link play everyone's
+ * name is in viper_link_status(). game::player_label()
+ * (game/player_label.hpp) makes it fit for a pixel font. Read it in create()
+ * or when a game starts, not every frame. New in API level 14. */
+int viper_player_name(char *buf, size_t size);
 
 /* The device's state, for a status readout. viper_battery_level() is the
  * battery's charge, 0-100, as the system's battery icon shows it (a board

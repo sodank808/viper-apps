@@ -1,6 +1,6 @@
 # game
 
-Status: implemented; current as of 2026-12-13. `game::Rng`, `game::TouchEdge`, geometry (`Vec2`, `Box`), `FixedStep`, `Pool`, tile collision and line of sight (tested in the sim; Dungeon Delve, `docs/plans/dungeon_delve_port.md`, is their first user), and `game::InputSync` (lockstep for link play; tested in the sim and used by Pong's versus mode, which is the worked example (`components/apps/pong/README.md`), and by NES netplay; played on two units at close range, 2026-11-11, not yet at range); the rest is planned in `docs/plans/game_api_consolidation.md` (Phase 4).
+Status: implemented; current as of 2026-12-13. `game::Rng`, `game::TouchEdge`, `game::player_label()`, geometry (`Vec2`, `Box`), `FixedStep`, `Pool`, tile collision and line of sight (tested in the sim; Dungeon Delve, `docs/plans/dungeon_delve_port.md`, is their first user), and `game::InputSync` (lockstep for link play; tested in the sim and used by Pong's versus mode, which is the worked example (`components/apps/pong/README.md`), and by NES netplay; played on two units at close range, 2026-11-11, not yet at range); the rest is planned in `docs/plans/game_api_consolidation.md` (Phase 4).
 
 Helpers games share: plain C++, header-only, with no LVGL, ESP-IDF or `System` calls. Built-in apps, ELF apps and the sim's tests all use the same code.
 
@@ -51,6 +51,19 @@ if (tap.update(input.touch_down)) {
     // began this frame
 }
 ```
+
+## `game::player_label()` (`game/player_label.hpp`)
+
+A player's name as the pixel fonts can draw it: capitals, ASCII only, cut to fit. Put what to say without a name in the buffer first; it stays when there's nothing to draw:
+
+```cpp
+char label[11] = "PLAYER 1";
+char name[20];
+viper_player_name(name, sizeof name);          // this unit's; link play: viper_link_status()
+game::player_label(name, label, sizeof label); // "SHAWNA"
+```
+
+Use it rather than "PLAYER 1", "P1" or "RIVAL" for anyone who has a name. A player who shares the unit and isn't its owner has none, so they stay "PLAYER 2".
 
 ## `game::Rng` (`game/rng.hpp`)
 

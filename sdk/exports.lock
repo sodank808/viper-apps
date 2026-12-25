@@ -491,6 +491,7 @@ viper_link_sync_send 1
 viper_log 1
 viper_memory 1
 viper_memory_scratch 1
+viper_player_name 14
 viper_prefs_available 1
 viper_prefs_get_blob 1
 viper_prefs_get_float 1

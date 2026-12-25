@@ -24,6 +24,7 @@ viper_app_argc
 viper_app_arg
 viper_app_keep_awake
 viper_theme_accent
+viper_player_name
 
 # The screen, for VIPER_RENDER_VIDEO_BLIT apps
 viper_display_width
