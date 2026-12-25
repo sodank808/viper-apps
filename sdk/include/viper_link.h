@@ -146,6 +146,49 @@ void viper_link_close(void);
  * first page. New in API level 12. */
 int viper_link_invite(const char *arg);
 
+/* The invitation among the app's arguments, or NULL when it was opened as
+ * usual. A game that follows one goes straight to the lobby, and should close
+ * (viper_app_exit()) when the match is left, so everyone lands back in
+ * whatever launched it. */
+static inline const char *viper_link_invite_arg(void) {
+    for (int i = 0; i < viper_app_argc(); ++i) {
+        const char *arg = viper_app_arg(i);
+        const char *want = VIPER_LINK_INVITE_PREFIX;
+        for (const char *a = arg; a && *want && *a == *want; ++a) {
+            ++want;
+        }
+        if (!*want) {
+            return arg;
+        }
+    }
+    return NULL;
+}
+
+/* Drop-in play: players may join after Start, for games that can take one at
+ * any time (a room to walk around in, not a lockstep match: don't use it with
+ * viper_link_sync.hpp). Every unit calls it right after viper_link_open(),
+ * and the room then stays open while it's played, up to max_players:
+ *
+ *   - A unit that joins a room being played needs no Ready or Start: its lobby
+ *     returns PLAYING by itself, with the start parameters the others had (so
+ *     start_us is in the past, and match_id differs). viper_link_start()'s
+ *     `players` says who is playing as it's called, on every unit.
+ *   - The others get VIPER_LINK_EVENT_PLAYER_JOINED, before anything the
+ *     newcomer sends. Send it what it missed then: nothing sent earlier
+ *     reaches it. The newcomer gets one too for a player it didn't know of
+ *     when it started.
+ *   - A player leaving frees the slot for the next. The room goes on with the
+ *     host alone, and ends when the host leaves, as always.
+ *
+ * `room_id` is for the host, any time from then on: while the room is being
+ * played, a unit that follows an invitation with this id
+ * (viper_link_invite()) finds this room, e.g. players coming back to it from a
+ * game; units without an invitation can join it too. 0 for none, or to keep
+ * the one it has (a room opened for an invitation keeps that id). Make it as
+ * random as an invitation's. VIPER_LINK_OK, or VIPER_LINK_ERR_STATE when link
+ * play isn't open. New in API level 13. */
+int viper_link_drop_in(uint32_t room_id);
+
 /* ---- The lobby ---- */
 
 #define VIPER_LINK_LOBBY_SHOWN   0  /* the lobby is on screen: it drew this frame */
@@ -231,6 +274,16 @@ typedef struct {
  * VIPER_LINK_CLOSED when it isn't open) or VIPER_LINK_ERR_ARG. */
 int viper_link_status(viper_link_status_t *out);
 
+/* Whether nobody else is left in the room (or there's no room). A game opened
+ * with an invitation closes a moment after this, to follow the others back to
+ * where the match was agreed. */
+static inline int viper_link_alone(void) {
+    viper_link_status_t st;
+    st.size = sizeof(st);
+    return viper_link_status(&st) != VIPER_LINK_OK || st.state == VIPER_LINK_CLOSED ||
+           st.player_count <= 1;
+}
+
 /* The session clock: the host's clock in microseconds, the same instant on
  * every unit (to within a millisecond or so). Time the game's start by it.
  * Outside a room, the local clock (viper_time_us()). */
@@ -259,6 +312,8 @@ int viper_link_send(uint8_t to_slot, int channel, uint8_t type, const void *body
 #define VIPER_LINK_EVENT_BACK_TO_ROOM     6 /* the host called a rematch: the lobby is back */
 #define VIPER_LINK_EVENT_ENDED            7 /* the room is gone (reason): the lobby is back,
                                              * on its first page */
+#define VIPER_LINK_EVENT_PLAYER_JOINED    8 /* slot is playing now (only with
+                                             * viper_link_drop_in()) */
 
 /* Why: a player left or the room ended (and why a room can't be joined) */
 #define VIPER_LINK_REASON_NONE      0
