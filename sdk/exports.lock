@@ -488,6 +488,7 @@ viper_link_start 1
 viper_link_status 1
 viper_link_sync_receive 1
 viper_link_sync_send 1
+viper_link_update 15
 viper_log 1
 viper_memory 1
 viper_memory_scratch 1

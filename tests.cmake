@@ -110,3 +110,22 @@ if(EXISTS ${nes_main}/nes.cpp)
         ${nes_main}/nofrendo/cpu ${nes_main}/nofrendo/libsnss ${nes_main}/nofrendo/nes
         ${nes_main}/nofrendo/sndhrdw ${VIPER_PUBLIC_APPS}/sdk/include)
 endif()
+
+# Game Boy: the core (gnuboy and its glue) and the link cable for their unit
+# tests, on a host of their own (gbc/tests/gbc_test_host.hpp), with the test
+# ROMs from the firmware repo's sim/tests/roms (make_test_roms.py)
+set(gbc_main ${VIPER_PUBLIC_APPS}/gbc/main)
+if(EXISTS ${gbc_main}/gameboy.cpp)
+    file(GLOB gbc_gnuboy_srcs CONFIGURE_DEPENDS ${gbc_main}/gnuboy/src/*.c)
+    target_sources(viper_sim_app_tests PRIVATE ${VIPER_PUBLIC_APPS}/gbc/tests/test_gbc.cpp
+        ${VIPER_PUBLIC_APPS}/gbc/tests/test_gb_link_cable.cpp ${gbc_gnuboy_srcs}
+        ${gbc_main}/gameboy.cpp ${gbc_main}/gb_link_cable.cpp)
+    target_include_directories(viper_sim_app_tests PRIVATE ${gbc_main} ${gbc_main}/gnuboy/include)
+    # The touch gamepad test skips on the default board: run it on one with
+    # the gamepad, as the firmware repo's boot tests did while the app was
+    # built in
+    add_test(NAME "The Game Boy app plays with the touch gamepad as M5STACK_TAB5"
+             COMMAND viper_sim_app_boot_tests "[touch-gamepad][gbc]")
+    set_tests_properties("The Game Boy app plays with the touch gamepad as M5STACK_TAB5" PROPERTIES
+                         ENVIRONMENT "VIPER_SIM_BOARD=M5STACK_TAB5" LABELS apps:boot)
+endif()
