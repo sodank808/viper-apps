@@ -348,6 +348,15 @@ typedef struct {
  * playing; the lobby handles everything before that. */
 int viper_link_poll(viper_link_event_t *out);
 
+/* Receive now: what has arrived over the radio since the OS last looked
+ * (it does once a frame, before loop()) goes to viper_link_poll(), and
+ * resends and keepalives go out. For a game that waits on another unit in the
+ * middle of a frame, as the Game Boy app's link cable does while an exchange
+ * of bytes is under way; most games never need it. Give the radio a moment
+ * between calls in a loop (usleep(1000)). VIPER_LINK_OK, or
+ * VIPER_LINK_ERR_STATE when not playing. New in API level 15. */
+int viper_link_update(void);
+
 /* ---- Playing: game::InputSync (lockstep) ----
  *
  * These carry InputSync's packets; viper_link_sync.hpp (with
