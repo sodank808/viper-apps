@@ -149,6 +149,7 @@ class NesApp : public nes_emu::Host {
     void read_save_file(std::vector<uint8_t> &out) const;
     void write_save_if_changed();
     void attach_display();
+    void detach_display();
     uint32_t run_frame();
     void adjust_frame_skip(uint32_t frame_us, bool drawn);
     void log_timing(uint32_t frame_us, bool drawn);
@@ -303,6 +304,15 @@ void NesApp::set_palette(const uint16_t *palette) {
     }
     std::memcpy(palette_, palette, sizeof palette_);
     attach_display();
+}
+
+// Back to the plain RGB565 framebuffer (the menu, messages, the OS's lobby)
+void NesApp::detach_display() {
+    if (indexed_) {
+        viper_frame_set_swap(0);
+        viper_frame_set_indexed(0, 0, nullptr);
+        indexed_ = false;
+    }
 }
 
 void NesApp::attach_display() {
@@ -521,7 +531,7 @@ void NesApp::power_off_solo() {
     write_save_if_changed();
     deinit_nes();
     solo_on_ = false;
-    indexed_ = false;
+    detach_display();
 }
 
 void NesApp::write_save_if_changed() {
@@ -727,8 +737,7 @@ void NesApp::show_error(const std::string &text) {
 
 void NesApp::draw_message(const std::string &text, uint16_t color) {
     if (indexed_) {
-        viper_frame_set_indexed(0, 0, nullptr);
-        indexed_ = false;
+        detach_display();
     }
     const int w = static_cast<int>(viper_display_width());
     const int h = static_cast<int>(viper_display_height());
@@ -770,8 +779,7 @@ void NesApp::open_menu() {
     menu_region_ = region_choice_;
     mode_ = Mode::Paused;
     // The menu draws in RGB565 over the whole screen
-    viper_frame_set_indexed(0, 0, nullptr);
-    indexed_ = false;
+    detach_display();
     viper_log("NES: paused");
 }
 
@@ -803,8 +811,7 @@ bool NesApp::menu_loop(const viper_input_t *now, const viper_input_t *previous) 
             return true;
         }
         paused_frame_.assign(kWidth * kHeight, 0);
-        viper_frame_set_indexed(0, 0, nullptr); // the menu stays up
-        indexed_ = false;
+        detach_display(); // the menu stays up
         viper_log("NES: region %s", kRegionNames[region_choice_]);
     }
     switch (r.what) {
@@ -945,8 +952,7 @@ void NesApp::open_link() {
     }
     link_open_ = true;
     if (indexed_) {
-        viper_frame_set_indexed(0, 0, nullptr);
-        indexed_ = false;
+        detach_display();
     }
     viper_app_handle_back(0); // the lobby's while it's up
     viper_log("Netplay: %s is %08x%s", rom_name_.c_str(), static_cast<unsigned>(c.content_id),
@@ -1243,7 +1249,7 @@ void NesApp::end_match(const std::string &text) {
     if (core_) {
         core_->power_off();
     }
-    indexed_ = false;
+    detach_display();
     message_ = text + "\nA: OK";
     end_shown_us_ = viper_time_us();
     viper_app_handle_back(1); // B is the end screen's
@@ -1263,7 +1269,7 @@ void NesApp::back_to_lobby() {
     if (core_) {
         core_->power_off();
     }
-    indexed_ = false;
+    detach_display();
     if (link_open_) {
         viper_link_close();
         link_open_ = false;
