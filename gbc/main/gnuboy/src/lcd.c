@@ -679,7 +679,8 @@ void lcd_refreshline()
 	WT = (L - WY) >> 3;
 	WV = (L - WY) & 7;
 
-	if (gb_draw_frame >= 0 ? gb_draw_frame : (frame % 2) == 0)
+	/* Viper: and only into a picture (vdest is null outside one) */
+	if ((gb_draw_frame >= 0 ? gb_draw_frame : (frame % 2) == 0) && vdest)
 	{
 		if (!(R_LCDC & 0x80))
 		{

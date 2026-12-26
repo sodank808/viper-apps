@@ -329,8 +329,12 @@ void run_to_vblank() {
             frame_overlay(picture, kGameboyWidth, kGameboyHeight);
         }
         gbc_emu::host().end_frame(frame_palette);
-        fb.ptr = nullptr;
     }
+    // The picture went back to the host: draw nothing more this frame. A game
+    // that turns the LCD back on below (cpu_emulate() with it off) would point
+    // the lines at fb.ptr, now null, while gb_draw_frame still said to draw.
+    gb_draw_frame = 0;
+    fb.ptr = nullptr;
 
     if (!(R_LCDC & 0x80)) {
         /* LCDC operation stopped */
