@@ -1,0 +1,13 @@
+{
+    "name": "NES",
+    "shortname": "NES",
+    "type": "EMULATOR",
+    "category": "Emulators",
+    "url": "nes://",
+    "extensions": [".nes"],
+    "icon_path": "icon.png",
+    "version": "1.0.0",
+    "license": "GPL-2.0 (nofrendo)",
+    "source": "https://github.com/sodank808/viper-apps/tree/main/nes",
+    "needs_files": "NES ROMs (.nes) in roms/ on the SD card. None are included."
+}
