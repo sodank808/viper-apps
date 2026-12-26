@@ -100,5 +100,6 @@ viper_link_status
 viper_link_now_us
 viper_link_send
 viper_link_poll
+viper_link_update
 viper_link_sync_send
 viper_link_sync_receive
