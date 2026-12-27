@@ -1,0 +1,13 @@
+{
+    "name": "Game Boy",
+    "shortname": "Game Boy",
+    "type": "EMULATOR",
+    "category": "Emulators",
+    "url": "gbc://",
+    "extensions": [".gb", ".gbc"],
+    "icon_path": "icon.png",
+    "version": "1.0.0",
+    "license": "GPL-2.0 (gnuboy)",
+    "source": "https://github.com/sodank808/viper-apps/tree/main/gbc",
+    "needs_files": "Game Boy ROMs (.gb, .gbc) in roms/ on the SD card. None are included."
+}

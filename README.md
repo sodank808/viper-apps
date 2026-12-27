@@ -37,6 +37,7 @@ The repo, the SDK and the tooling are MIT ([`LICENSE`](LICENSE); LVGL's headers 
 | App | License | Third-party code |
 | --- | --- | --- |
 | [Doom](doom/) | GPL-2.0 | PrBoom, by way of [esp-cpp/prboom](https://github.com/esp-cpp/prboom) (`doom/main/prboom/COPYING`) |
+| [Game Boy](gbc/) | GPL-2.0 | gnuboy by Laguna and Gilgamesh, by way of esp-box-emu (`gbc/LICENSE`; gnuboy's files carry no headers of their own, and upstream ships under GPL-2.0) |
 | [Genesis](genesis/) | GPL-3.0, except its Z80 core: not for commercial distribution | [gwenesis](https://github.com/bzhxx/gwenesis), by way of [esp-cpp/gwenesis](https://github.com/esp-cpp/gwenesis) (`genesis/main/gwenesis/LICENSE`), with Musashi's 68000 and Marat Fayzullin's Z80 (`genesis/main/gwenesis/Z80.c`) |
 | [NES](nes/) | GPL-2.0 (nofrendo's files grant the GNU LGPL v2) | nofrendo by Matthew Conte, by way of esp-box-emu (`nes/LICENSE`, `nes/main/nofrendo/AUTHORS`) |
 | [NetHack](nethack/) | NetHack General Public License; Lua under MIT | [NetHack 5.0.0](https://github.com/NetHack/NetHack) and the Lua 5.4.8 it bundles (`nethack/main/nethack/LICENSE`, `nethack/main/lua/lua.h`) |
