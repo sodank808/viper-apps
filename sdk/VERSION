@@ -1,6 +1,6 @@
-sdk 2.14.0
+sdk 2.15.0
 abi 2 (firmware runs 2 to 2)
-api 14
+api 15
 esp-idf 5.5
 lvgl 9.3.0
 arch xtensa esp32s3 app.elf
