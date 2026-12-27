@@ -87,3 +87,26 @@ if(EXISTS ${duke3d_main}/duke_app.cpp AND EXISTS ${VIPER_PUBLIC_APPS}/duke3d/inf
     # Duke's app (duke_app.h), whose status its boot tests read
     target_include_directories(viper_sim_boot_deps INTERFACE ${duke3d_main})
 endif()
+
+# NES: the core (nofrendo and its glue) and link play's driver for its unit
+# tests, on a host of their own (nes/tests/nes_test_host.hpp), with the test
+# ROMs from the firmware repo's sim/tests/roms (make_test_roms.py)
+set(nes_main ${VIPER_PUBLIC_APPS}/nes/main)
+if(EXISTS ${nes_main}/nes.cpp)
+    file(GLOB_RECURSE nes_nofrendo_srcs CONFIGURE_DEPENDS ${nes_main}/nofrendo/*.c)
+    set(nes_core_srcs ${nes_nofrendo_srcs} ${nes_main}/nes.cpp ${nes_main}/video_audio.cpp
+        ${nes_main}/osd.c ${nes_main}/nes_memory.c ${nes_main}/nes_netplay.cpp
+        ${nes_main}/nes_emu_netplay.cpp)
+    if(VIPER_SIM_SANITIZE AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+        # nofrendo reads 16-bit operands through uint16 pointers on purpose (the
+        # firmware repo's sim/CMakeLists.txt does the same for the app's copy)
+        set_property(SOURCE ${nes_nofrendo_srcs} APPEND PROPERTY COMPILE_OPTIONS
+            -fno-sanitize=alignment)
+    endif()
+    target_sources(viper_sim_app_tests PRIVATE ${VIPER_PUBLIC_APPS}/nes/tests/test_nes.cpp
+        ${VIPER_PUBLIC_APPS}/nes/tests/test_nes_determinism.cpp
+        ${VIPER_PUBLIC_APPS}/nes/tests/test_nes_netplay.cpp ${nes_core_srcs})
+    target_include_directories(viper_sim_app_tests PRIVATE ${nes_main} ${nes_main}/nofrendo
+        ${nes_main}/nofrendo/cpu ${nes_main}/nofrendo/libsnss ${nes_main}/nofrendo/nes
+        ${nes_main}/nofrendo/sndhrdw ${VIPER_PUBLIC_APPS}/sdk/include)
+endif()
