@@ -88,6 +88,22 @@ typedef enum {
 #define VIPER_BUTTON_RIGHT (1u << 9)
 #define VIPER_BUTTON_L (1u << 10)
 #define VIPER_BUTTON_R (1u << 11)
+/* On a dual-analog controller (a Bluetooth pad): the second shoulders (the
+ * triggers past 40% of their travel), the stick clicks and Home. Check
+ * buttons_available before relying on any button past the D-pad, A and B. */
+#define VIPER_BUTTON_L2 (1u << 12)
+#define VIPER_BUTTON_R2 (1u << 13)
+#define VIPER_BUTTON_L3 (1u << 14)
+#define VIPER_BUTTON_R3 (1u << 15)
+#define VIPER_BUTTON_HOME (1u << 16)
+
+/* Input features, as bits of viper_input_t.input_features */
+#define VIPER_INPUT_LEFT_STICK (1u << 0)   /* lx / ly move */
+#define VIPER_INPUT_RIGHT_STICK (1u << 1)  /* rx / ry move */
+#define VIPER_INPUT_TRIGGERS (1u << 2)     /* lt / rt are analog */
+#define VIPER_INPUT_TOUCH (1u << 3)        /* a touchscreen: touch_* */
+#define VIPER_INPUT_KEYBOARD (1u << 4)     /* a keyboard */
+#define VIPER_INPUT_EXTERNAL_PAD (1u << 5) /* a controller apart from the device */
 
 /* What loop() gets each frame: the input, and the time.
  *
@@ -106,6 +122,17 @@ typedef struct {
     uint32_t dt_ms;  /* ms since the last loop(): 0 for the first after
                       * create() or resume(), so time spent paused or
                       * loading doesn't count */
+    /* Analog controls, 0 without them (see input_features). Sticks are
+     * -32767..32767, 0 at rest, y growing downwards; triggers 0..32767. */
+    int16_t lx, ly; /* left stick */
+    int16_t rx, ry; /* right stick */
+    int16_t lt, rt; /* left and right triggers */
+    /* What the device has right now: the VIPER_BUTTON_* bits some source can
+     * press (its own buttons, the touch gamepad, a connected controller), and
+     * VIPER_INPUT_* bits. Both change when a controller connects or goes, so
+     * an app that shows controls or picks a scheme reads them each frame. */
+    uint32_t buttons_available;
+    uint32_t input_features;
 } viper_input_t;
 
 #define VIPER_INPUT_HAS(input, field)                                                              \
