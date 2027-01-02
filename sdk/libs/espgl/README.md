@@ -91,6 +91,10 @@ gl->setFrameBuffer(nullptr);            // don't keep it past viper_frame_end()
 viper_frame_end(1);
 ```
 
+An app that draws every pixel each frame can end it with
+`viper_frame_mark_dirty(0, 0, width, height)` and `viper_frame_swap()` instead,
+which leaves out copying the frame for the next one (about 7 ms at 320x240).
+
 ### Meshes
 
 A mesh drawn with `drawIndexedTriangles()` transforms each vertex once, however
@@ -223,6 +227,12 @@ screen-space triangles to `rasterizeTriangle()`, a scanline rasterizer:
   exact (`kPerspectiveTolerance`). Triangles whose 1/w hardly changes (facing
   the camera, or 2D) skip it. Setting up a triangle takes four or five
   divides; pixels take one only at the ends of runs.
+- Those divides go through `detail::reciprocal()` and `detail::divide()`. A
+  float divide on the S3 is a library call, around which the caller saves every
+  float it holds, so these use the FPU's `recip0.s` and two Newton steps
+  instead. It took Jet Flight's 2,000 small triangles from 27 to 24 ms a frame
+  on a Proto1 (2027-01-01); Mini Golf, with fewer and larger ones, drew no
+  faster. Other chips, and the sim, divide as usual.
 - Pixels go straight into the buffer (no per-pixel bounds checks), clipped to
   the viewport and the frame buffer once per span.
 - Depth is 16 bits (`getDepthBuffer()`, 0 at the near plane to `kDepthMax` at

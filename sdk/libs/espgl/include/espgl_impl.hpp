@@ -324,6 +324,28 @@ inline float clipDistance(const EspGL::Vector4& p, int plane) {
 // Beyond the far plane clamps to kDepthMax, so it still draws over a cleared
 // buffer (EspGL doesn't clip at the far plane).
 constexpr int kDepthFraction = 15;
+// 1 / v and n / v, to about the last bit. A float divide is a library call on
+// the ESP32-S3 (30 instructions, and the caller saves every float it holds
+// around it), but its FPU has an instruction that guesses 1 / v, which two
+// Newton steps finish. Only for v that isn't 0, infinite or denormal.
+inline float reciprocal(float v) {
+#ifdef __XTENSA__
+    float r;
+    __asm__("recip0.s %0, %1" : "=f"(r) : "f"(v));
+    r += r * (1.0f - v * r);
+    return r + r * (1.0f - v * r);
+#else
+    return 1.0f / v;
+#endif
+}
+inline float divide(float n, float v) {
+#ifdef __XTENSA__
+    return n * reciprocal(v);
+#else
+    return n / v;
+#endif
+}
+
 inline int32_t toDepth16(float z) {
     return static_cast<int32_t>(std::clamp(z, 0.0f, 1.0f) * float(EspGL::kDepthMax << kDepthFraction));
 }
@@ -344,7 +366,7 @@ constexpr float kLineDepthBias = 5e-4f;
 } // namespace detail
 
 inline EspGL::ScreenVertex EspGL::toScreen(const ClipVertex& v) const {
-    const float inv_w = 1.0f / v.position[3];
+    const float inv_w = detail::reciprocal(v.position[3]);
     ScreenVertex result;
     result.x = viewport_x_ + (v.position[0] * inv_w + 1.0f) * 0.5f * viewport_width_;
     result.y = viewport_y_ + (1.0f - v.position[1] * inv_w) * 0.5f * viewport_height_;
@@ -1194,7 +1216,7 @@ inline void EspGL::rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex&
     // Plane equations for the attributes: a(x, y) = a1 + dadx * (x - x1) + dady * (y - y1)
     const float x21 = v2.x - v1.x, y21 = v2.y - v1.y;
     const float x31 = v3.x - v1.x, y31 = v3.y - v1.y;
-    const float inv_d = -1.0f / area; // the triangle's only divide besides the edge slopes
+    const float inv_d = -detail::reciprocal(area); // the triangle's only divide besides the edge slopes
     auto gradient = [&](float a1, float a2, float a3, float& ddx, float& ddy) {
         const float d2 = a2 - a1, d3 = a3 - a1;
         ddx = (d2 * y31 - d3 * y21) * inv_d;
@@ -1224,7 +1246,7 @@ inline void EspGL::rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex&
             q1 = v1.inv_w;
             gradient(v1.inv_w, v2.inv_w, v3.inv_w, dqdx, dqdy);
             // Pixels per run per unit of 1/w (see kPerspectiveTolerance)
-            run_scale = dqdx != 0.0f ? detail::kPerspectiveTolerance / std::abs(dqdx) : 1e30f;
+            run_scale = dqdx != 0.0f ? detail::divide(detail::kPerspectiveTolerance, std::abs(dqdx)) : 1e30f;
         }
         for (int k = 0; k < channels; ++k) {
             const float a = v1.color[k] * (perspective ? v1.inv_w : 1.0f);
@@ -1251,9 +1273,9 @@ inline void EspGL::rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex&
     if (b->y < a->y) std::swap(a, b);
     if (c->y < a->y) std::swap(a, c);
     if (c->y < b->y) std::swap(b, c);
-    const float slope_ac = (c->x - a->x) / (c->y - a->y); // c->y > a->y, as the area isn't 0
-    const float slope_ab = b->y > a->y ? (b->x - a->x) / (b->y - a->y) : 0.0f;
-    const float slope_bc = c->y > b->y ? (c->x - b->x) / (c->y - b->y) : 0.0f;
+    const float slope_ac = detail::divide(c->x - a->x, c->y - a->y); // c->y > a->y, as the area isn't 0
+    const float slope_ab = b->y > a->y ? detail::divide(b->x - a->x, b->y - a->y) : 0.0f;
+    const float slope_bc = c->y > b->y ? detail::divide(c->x - b->x, c->y - b->y) : 0.0f;
     const bool long_on_left = b->x > a->x + (b->y - a->y) * slope_ac;
 
     const auto first_pixel = detail::firstPixel;
@@ -1313,7 +1335,7 @@ inline void EspGL::rasterizeTriangle(const ScreenVertex& v1, const ScreenVertex&
             const float x = rel_x + i;
             float scale = 1.0f;
             if (perspective) {
-                scale = 1.0f / std::max(q_row + dqdx * x, 1e-20f);
+                scale = detail::reciprocal(std::max(q_row + dqdx * x, 1e-20f));
             }
             for (int k = 0; k < 4; ++k) {
                 const float v = k < channels ? std::clamp((c_row[k] + dcdx[k] * x) * scale, 0.0f, 255.0f) : 255.0f;
@@ -1437,7 +1459,7 @@ inline void EspGL::rasterizeTexturedTriangle(const ScreenVertex& v1, const Scree
 
     const float x21 = v2.x - v1.x, y21 = v2.y - v1.y;
     const float x31 = v3.x - v1.x, y31 = v3.y - v1.y;
-    const float inv_d = -1.0f / area;
+    const float inv_d = -detail::reciprocal(area);
     auto gradient = [&](float a1, float a2, float a3, float& ddx, float& ddy) {
         const float d2 = a2 - a1, d3 = a3 - a1;
         ddx = (d2 * y31 - d3 * y21) * inv_d;
@@ -1455,7 +1477,7 @@ inline void EspGL::rasterizeTexturedTriangle(const ScreenVertex& v1, const Scree
         q1 = v1.inv_w;
         gradient(v1.inv_w, v2.inv_w, v3.inv_w, dqdx, dqdy);
         if (dqdx != 0.0f) {
-            run_scale = detail::kPerspectiveTolerance / std::abs(dqdx);
+            run_scale = detail::divide(detail::kPerspectiveTolerance, std::abs(dqdx));
         }
     }
     auto weight = [&](const ScreenVertex& sv) { return perspective ? sv.inv_w : 1.0f; };
@@ -1482,9 +1504,9 @@ inline void EspGL::rasterizeTexturedTriangle(const ScreenVertex& v1, const Scree
     if (b->y < a->y) std::swap(a, b);
     if (c->y < a->y) std::swap(a, c);
     if (c->y < b->y) std::swap(b, c);
-    const float slope_ac = (c->x - a->x) / (c->y - a->y);
-    const float slope_ab = b->y > a->y ? (b->x - a->x) / (b->y - a->y) : 0.0f;
-    const float slope_bc = c->y > b->y ? (c->x - b->x) / (c->y - b->y) : 0.0f;
+    const float slope_ac = detail::divide(c->x - a->x, c->y - a->y);
+    const float slope_ab = b->y > a->y ? detail::divide(b->x - a->x, b->y - a->y) : 0.0f;
+    const float slope_bc = c->y > b->y ? detail::divide(c->x - b->x, c->y - b->y) : 0.0f;
     const bool long_on_left = b->x > a->x + (b->y - a->y) * slope_ac;
     const auto first_pixel = detail::firstPixel;
     const int y_start = first_pixel(a->y, clip_y0, clip_y1);
@@ -1527,7 +1549,7 @@ inline void EspGL::rasterizeTexturedTriangle(const ScreenVertex& v1, const Scree
         // The texel coordinates i pixels into the span
         auto uv_at = [&](int i, float& u, float& v) {
             const float x = rel_x + i;
-            const float scale = perspective ? 1.0f / std::max(q_row + dqdx * x, 1e-20f) : 1.0f;
+            const float scale = perspective ? detail::reciprocal(std::max(q_row + dqdx * x, 1e-20f)) : 1.0f;
             u = std::clamp((s_row + dsdx * x) * scale, -1e7f, 1e7f);
             v = std::clamp((t_row + dtdx * x) * scale, -1e7f, 1e7f);
             if (!std::isfinite(u)) u = 0.0f;
@@ -1559,7 +1581,7 @@ inline void EspGL::rasterizeTexturedTriangle(const ScreenVertex& v1, const Scree
             int32_t du = 0, dv = 0;
             if (steps > 0) {
                 // One divide; float division is a library call on the S3
-                const float inv_steps = 1.0f / static_cast<float>(steps);
+                const float inv_steps = detail::reciprocal(static_cast<float>(steps));
                 const float max_step = detail::kMaxTexelsPerRun * inv_steps;
                 du = static_cast<int32_t>(std::clamp((u1 - u0) * inv_steps, -max_step, max_step) * kOne);
                 dv = static_cast<int32_t>(std::clamp((v1n - v0) * inv_steps, -max_step, max_step) * kOne);
