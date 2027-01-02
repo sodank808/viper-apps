@@ -18,6 +18,7 @@
 #include "gfx/color.hpp"
 #include "gfx/font.hpp"
 #include "gfx/rect.hpp"
+#include "gfx/vector_blend.hpp"
 
 namespace gfx {
 
@@ -97,10 +98,7 @@ struct Surface {
     void fill_blend(Rect r, Pixel c, uint32_t a32) {
         r = r.intersect(clip);
         for (int y = r.y; y < r.bottom(); y++) {
-            Pixel *p = row(y);
-            for (int x = r.x; x < r.right(); x++) {
-                p[x] = gfx::blend(p[x], c, a32);
-            }
+            blend_run(row(y) + r.x, r.w, c, a32);
         }
     }
 
@@ -108,10 +106,7 @@ struct Surface {
     void darken(Rect r, uint32_t keep32) {
         r = r.intersect(clip);
         for (int y = r.y; y < r.bottom(); y++) {
-            Pixel *p = row(y);
-            for (int x = r.x; x < r.right(); x++) {
-                p[x] = gfx::blend(0, p[x], keep32);
-            }
+            keep_run(row(y) + r.x, r.w, keep32);
         }
     }
 
